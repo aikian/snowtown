@@ -1,0 +1,1065 @@
+:root {
+  /* Authentic Animal Crossing: New Horizons NookPhone & Parchment Palette */
+  --ac-parchment: #fffdf4;
+  --ac-parchment-soft: rgba(255, 253, 244, 0.94);
+  --ac-sand: #f4eedd;
+  --ac-border: #e7dec8;
+  --ac-ink: #5a4636;
+  --ac-ink-soft: #85705d;
+  --ac-mint: #3ec495;
+  --ac-mint-deep: #2ea379;
+  --ac-sky: #4db8e8;
+  --ac-sky-deep: #369ac9;
+  --ac-honey: #f2b84b;
+  --ac-coral: #eb7055;
+  --ac-shadow: 0 8px 22px rgba(64, 52, 42, 0.16);
+  --ac-shadow-lift: 0 14px 36px rgba(48, 66, 86, 0.24);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body,
+#root,
+.app-shell {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #bde4ff;
+  font-family: 'Jua', 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--ac-ink);
+  touch-action: none;
+}
+
+input {
+  user-select: text;
+  -webkit-user-select: text;
+  font-family: inherit;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 3px solid var(--ac-mint);
+  outline-offset: 2px;
+}
+
+/* ==================== ANIMAL CROSSING PASSPORT LOBBY ==================== */
+.ac-lobby-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+  background: radial-gradient(circle at center, rgba(255, 253, 244, 0.08), rgba(92, 148, 196, 0.36));
+}
+
+.ac-passport-card {
+  width: 100%;
+  max-width: 416px;
+  max-height: 92dvh;
+  overflow-y: auto;
+  background: var(--ac-parchment);
+  border: 4px solid #ffffff;
+  border-radius: 30px;
+  box-shadow: var(--ac-shadow-lift);
+  overflow: hidden;
+}
+
+.ac-passport-top {
+  background: linear-gradient(180deg, #e7f8ef 0%, #fffdf4 100%);
+  padding: 20px 20px 14px;
+  border-bottom: 2px dashed var(--ac-border);
+  text-align: center;
+}
+
+.ac-brand-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.ac-title {
+  margin: 0;
+  font-size: 34px;
+  line-height: 1.1;
+  color: var(--ac-ink);
+  letter-spacing: -0.01em;
+}
+
+.ac-subtitle {
+  margin: 8px auto 0;
+  max-width: 310px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ac-ink-soft);
+}
+
+.ac-passport-body {
+  padding: 16px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ac-field label {
+  display: block;
+  font-size: 13px;
+  color: var(--ac-ink-soft);
+  margin: 0 0 5px 4px;
+}
+
+.ac-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 16px;
+  border: 2px solid var(--ac-border);
+  background: #ffffff;
+  font-size: 15.5px;
+  color: var(--ac-ink);
+  outline: none;
+  transition: border-color 0.16s;
+}
+
+.ac-input:focus {
+  border-color: var(--ac-mint);
+}
+
+.ac-wardrobe-box {
+  background: var(--ac-sand);
+  border-radius: 20px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.ac-style-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.ac-style-tab {
+  height: 34px;
+  border-radius: 12px;
+  background: rgba(255, 253, 244, 0.72);
+  font-size: 12.5px;
+  color: var(--ac-ink-soft);
+  border: 2px solid transparent;
+  transition: transform 0.1s, background 0.14s;
+}
+
+.ac-style-tab.active {
+  background: #ffffff;
+  color: var(--ac-mint-deep);
+  border-color: var(--ac-mint);
+}
+
+.ac-swatch-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ac-swatch-line span {
+  font-size: 13px;
+  color: var(--ac-ink-soft);
+  min-width: 42px;
+}
+
+.ac-swatches {
+  display: flex;
+  gap: 7px;
+}
+
+.ac-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 5px rgba(64, 52, 42, 0.16);
+  transition: transform 0.12s;
+}
+
+.ac-swatch.active {
+  transform: scale(1.22);
+  border-color: var(--ac-ink);
+}
+
+.ac-cta-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.ac-coop-row {
+  display: flex;
+  gap: 8px;
+}
+
+.ac-code-input {
+  flex: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 14.5px;
+}
+
+.ac-btn {
+  height: 46px;
+  border-radius: 18px;
+  padding: 0 16px;
+  font-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(64, 52, 42, 0.14);
+  transition: transform 0.1s, filter 0.14s;
+}
+
+.ac-btn:active {
+  transform: scale(0.97);
+}
+
+.ac-btn.mint {
+  background: var(--ac-mint);
+  color: #ffffff;
+}
+
+.ac-btn.sky {
+  background: var(--ac-sky);
+  color: #ffffff;
+}
+
+.ac-btn.cream {
+  background: var(--ac-parchment);
+  color: var(--ac-ink);
+  border: 2px solid var(--ac-border);
+}
+
+/* ==================== NOOKPHONE MOBILE HUD ==================== */
+.ac-hud-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.ac-touch-surface {
+  position: fixed;
+  inset: 0;
+  pointer-events: auto;
+  z-index: 10;
+  touch-action: none;
+}
+
+.ac-hud-top {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
+  right: max(10px, env(safe-area-inset-right));
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.ac-top-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  pointer-events: auto;
+  max-width: 58%;
+}
+
+.ac-top-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+  pointer-events: auto;
+  flex-shrink: 0;
+}
+
+.ac-village-badge {
+  height: 36px;
+  padding: 0 11px 0 9px;
+  border-radius: 16px;
+  background: var(--ac-parchment-soft);
+  border: 2px solid #ffffff;
+  box-shadow: var(--ac-shadow);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ac-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ac-honey);
+}
+
+.ac-live-dot.on {
+  background: var(--ac-mint);
+}
+
+.ac-code-text {
+  letter-spacing: 0.04em;
+}
+
+.ac-member-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--ac-ink-soft);
+  font-size: 12.5px;
+  margin-left: 2px;
+}
+
+.ac-counter-chip {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 13px;
+  background: rgba(255, 253, 244, 0.86);
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(64, 52, 42, 0.12);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--ac-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.ac-dot-sep {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #c7bba9;
+}
+
+.ac-nook-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 14px;
+  background: var(--ac-parchment-soft);
+  border: 2px solid #ffffff;
+  box-shadow: var(--ac-shadow);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ac-ink);
+  transition: transform 0.1s, background 0.14s;
+}
+
+.ac-nook-icon:active {
+  transform: scale(0.92);
+}
+
+.ac-nook-icon.accent-sky {
+  background: #e4f6ff;
+  color: var(--ac-sky-deep);
+}
+
+.ac-nook-icon.is-active {
+  background: var(--ac-mint);
+  color: #ffffff;
+}
+
+/* ==================== NOOKPHONE MINIMAP ==================== */
+.ac-minimap {
+  position: fixed;
+  top: max(56px, calc(48px + env(safe-area-inset-top)));
+  right: max(12px, env(safe-area-inset-right));
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: rgba(255, 253, 244, 0.9);
+  border: 3px solid #ffffff;
+  box-shadow: var(--ac-shadow);
+  padding: 4px;
+  z-index: 21;
+  pointer-events: none;
+}
+
+.minimap-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ==================== ANIMAL CROSSING DIALOGUE TOAST ==================== */
+.ac-dialogue-wrap {
+  position: fixed;
+  top: max(86px, calc(76px + env(safe-area-inset-top)));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(90vw, 370px);
+  z-index: 24;
+  pointer-events: none;
+}
+
+.ac-dialogue-box {
+  position: relative;
+  background: var(--ac-parchment);
+  border: 3px solid #ffffff;
+  border-radius: 26px;
+  padding: 15px 18px 13px;
+  box-shadow: var(--ac-shadow-lift);
+  animation: acBubbleIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ac-speaker-tab {
+  position: absolute;
+  top: -13px;
+  left: 16px;
+  padding: 3px 12px;
+  border-radius: 12px;
+  color: #ffffff;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  box-shadow: 0 3px 8px rgba(64, 52, 42, 0.16);
+}
+
+.ac-dialogue-title {
+  font-size: 15px;
+  color: var(--ac-ink);
+  line-height: 1.3;
+}
+
+.ac-dialogue-sub {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--ac-ink-soft);
+  line-height: 1.35;
+}
+
+.ac-dialogue-caret {
+  position: absolute;
+  right: 16px;
+  bottom: 8px;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid var(--ac-honey);
+}
+
+@keyframes acBubbleIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ==================== VIRTUAL JOYSTICK ==================== */
+.ac-joy-base {
+  position: fixed;
+  width: 112px;
+  height: 112px;
+  margin-left: -56px;
+  margin-top: -56px;
+  border-radius: 50%;
+  background: rgba(255, 253, 244, 0.36);
+  border: 3px solid rgba(255, 255, 255, 0.88);
+  box-shadow: 0 8px 22px rgba(48, 66, 86, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 15;
+  pointer-events: none;
+}
+
+.ac-joy-knob {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #e2f5ec);
+  border: 3px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(48, 66, 86, 0.25);
+}
+
+.ac-joy-rest {
+  position: fixed;
+  left: max(20px, env(safe-area-inset-left));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  border: 2.5px dashed rgba(255, 253, 244, 0.9);
+  background: rgba(255, 253, 244, 0.3);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: rgba(90, 70, 54, 0.78);
+  font-size: 12px;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.ac-joy-rest-knob {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(255, 253, 244, 0.85);
+  box-shadow: 0 2px 6px rgba(64, 52, 42, 0.15);
+}
+
+/* ==================== DIY BLOCK PLACEMENT DOCK ==================== */
+.ac-diy-dock {
+  position: fixed;
+  left: 50%;
+  bottom: max(156px, calc(144px + env(safe-area-inset-bottom)));
+  transform: translateX(-50%);
+  width: min(94vw, 440px);
+  background: var(--ac-parchment-soft);
+  border: 3px solid #ffffff;
+  border-radius: 22px;
+  padding: 9px 10px;
+  box-shadow: var(--ac-shadow-lift);
+  z-index: 22;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ac-diy-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ac-ctrl-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+}
+
+.ac-ctrl-tag {
+  font-size: 11px;
+  color: var(--ac-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.ac-ctrl-pair {
+  display: flex;
+  gap: 4px;
+}
+
+.ac-ctrl-pair button {
+  height: 32px;
+  min-width: 34px;
+  padding: 0 8px;
+  border-radius: 11px;
+  background: var(--ac-sand);
+  color: var(--ac-ink);
+  font-size: 13px;
+  border: 1.5px solid var(--ac-border);
+}
+
+.ac-ctrl-pair.presets button {
+  min-width: 34px;
+  padding: 0 7px;
+  font-size: 11.5px;
+}
+
+.ac-ctrl-pair button.on {
+  background: var(--ac-mint);
+  color: #ffffff;
+  border-color: var(--ac-mint-deep);
+}
+
+.ac-ctrl-pair button:active {
+  transform: scale(0.93);
+}
+
+.ac-diy-bottom-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.ac-shape-chip {
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 12px;
+  background: var(--ac-sand);
+  color: var(--ac-ink);
+  font-size: 12px;
+  border: 1.5px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ac-shape-chip.active {
+  background: #e4f6ff;
+  color: var(--ac-sky-deep);
+  border-color: var(--ac-sky);
+}
+
+.ac-shape-chip.snap-on {
+  background: #e3f9ef;
+  color: var(--ac-mint-deep);
+  border-color: var(--ac-mint);
+}
+
+.ac-shape-chip.danger {
+  background: #ffece8;
+  color: #c24b37;
+}
+
+/* ==================== RIGHT THUMB ACTION CLUSTER ==================== */
+.ac-right-cluster {
+  position: fixed;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  z-index: 20;
+  pointer-events: auto;
+}
+
+.ac-app-row {
+  display: flex;
+  gap: 7px;
+}
+
+.ac-app-btn {
+  width: 50px;
+  height: 50px;
+  border-radius: 17px;
+  background: var(--ac-parchment-soft);
+  border: 2.5px solid #ffffff;
+  box-shadow: var(--ac-shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 10.5px;
+  color: var(--ac-ink);
+  transition: transform 0.1s;
+}
+
+.ac-app-btn:active {
+  transform: scale(0.92);
+}
+
+.ac-main-action {
+  min-width: 154px;
+  min-height: 62px;
+  padding: 10px 16px;
+  border-radius: 24px;
+  background: var(--ac-action, var(--ac-sky));
+  border: 3.5px solid #ffffff;
+  color: #ffffff;
+  box-shadow: 0 10px 26px rgba(48, 66, 86, 0.28);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition: transform 0.1s, background 0.18s;
+}
+
+.ac-main-action:active {
+  transform: scale(0.94);
+}
+
+.ac-main-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(90, 70, 54, 0.72);
+}
+
+.ac-main-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.ac-main-label {
+  font-size: 17px;
+  line-height: 1.15;
+}
+
+.ac-main-sub {
+  font-size: 11px;
+  opacity: 0.92;
+  margin-top: 1px;
+}
+
+/* ==================== PHOTO BAR ==================== */
+.ac-photo-bar {
+  position: fixed;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  z-index: 25;
+  pointer-events: auto;
+}
+
+/* ==================== ANIMAL CROSSING BOTTOM SHEETS ==================== */
+.ac-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(36, 48, 64, 0.38);
+  z-index: 40;
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px 12px max(14px, env(safe-area-inset-bottom));
+}
+
+.ac-sheet {
+  position: relative;
+  width: 100%;
+  max-width: 456px;
+  background: var(--ac-parchment);
+  border: 4px solid #ffffff;
+  border-radius: 28px;
+  padding: 24px 16px 16px;
+  box-shadow: var(--ac-shadow-lift);
+  animation: acSheetUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ac-sheet-ribbon {
+  position: absolute;
+  top: -14px;
+  left: 20px;
+  padding: 4px 14px;
+  border-radius: 14px;
+  color: #ffffff;
+  font-size: 13px;
+  box-shadow: 0 4px 10px rgba(64, 52, 42, 0.16);
+}
+
+@keyframes acSheetUp {
+  from {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.ac-sheet-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.ac-sheet-header h3 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.ac-sheet-header p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--ac-ink-soft);
+}
+
+.ac-close-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background: var(--ac-sand);
+  color: var(--ac-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ac-shape-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.ac-diy-card {
+  background: #ffffff;
+  border: 2px solid var(--ac-border);
+  border-radius: 20px;
+  padding: 12px 10px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transition: transform 0.1s, border-color 0.15s;
+}
+
+.ac-diy-card:active {
+  transform: scale(0.96);
+  border-color: var(--ac-mint);
+  background: #f2fcf7;
+}
+
+.ac-diy-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: #edf7ff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ac-sky-deep);
+}
+
+.ac-diy-icon.mint {
+  background: #e3f9ef;
+  color: var(--ac-mint-deep);
+}
+
+.ac-diy-icon.sky {
+  background: #e4f6ff;
+  color: var(--ac-sky-deep);
+}
+
+.ac-diy-name {
+  font-size: 15px;
+  color: var(--ac-ink);
+}
+
+.ac-diy-tip {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--ac-ink-soft);
+}
+
+.ac-emote-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.ac-emote-tile {
+  background: #ffffff;
+  border: 2px solid var(--ac-border);
+  border-radius: 18px;
+  padding: 10px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+}
+
+.ac-emote-tile:active {
+  transform: scale(0.95);
+}
+
+.ac-emote-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ac-chat-form {
+  display: flex;
+  gap: 8px;
+}
+
+.chat-send {
+  height: 44px;
+  min-width: 54px;
+  padding: 0 14px;
+}
+
+/* ==================== 3D FLOATING LABELS ==================== */
+.avatar-overhead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.ac-name-tag {
+  background: var(--ac-parchment-soft);
+  color: var(--ac-ink);
+  padding: 2px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 2px 7px rgba(64, 52, 42, 0.16);
+}
+
+.ac-name-tag.is-local {
+  background: var(--ac-mint);
+  color: #ffffff;
+}
+
+.ac-speech-mini {
+  background: var(--ac-parchment);
+  color: var(--ac-ink);
+  padding: 5px 11px;
+  border-radius: 15px;
+  font-size: 13px;
+  border: 2px solid var(--ac-honey);
+  box-shadow: 0 4px 10px rgba(64, 52, 42, 0.16);
+}
+
+.ac-speech-mini.emote {
+  border-color: var(--ac-mint);
+}
+
+.ball-badge {
+  background: var(--ac-parchment-soft);
+  color: var(--ac-sky-deep);
+  padding: 3px 9px;
+  border-radius: 12px;
+  font-size: 11px;
+  white-space: nowrap;
+  border: 1.5px solid #bde3fa;
+  box-shadow: 0 3px 8px rgba(64, 52, 42, 0.12);
+}
+
+.ball-badge.coop {
+  background: #fff5d6;
+  color: #9e6200;
+  border-color: var(--ac-honey);
+}
+
+.ball-badge.giant {
+  background: #ffece6;
+  color: #b84222;
+  border-color: #ffae94;
+}
+
+.snowman-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.snowman-stars {
+  background: var(--ac-parchment-soft);
+  color: #c26d00;
+  padding: 2px 9px;
+  border-radius: 12px;
+  font-size: 11px;
+  border: 1.5px solid #ffe0a3;
+}
+
+.snowman-melt {
+  background: rgba(226, 245, 255, 0.92);
+  color: var(--ac-sky-deep);
+  padding: 1px 7px;
+  border-radius: 10px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==================== LANDSCAPE & REDUCED MOTION ==================== */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ac-passport-card {
+    max-width: 540px;
+  }
+  .ac-passport-top {
+    padding: 12px 16px 10px;
+  }
+  .ac-title {
+    font-size: 26px;
+  }
+  .ac-subtitle {
+    margin-top: 4px;
+    font-size: 12.5px;
+  }
+  .ac-passport-body {
+    padding: 10px 14px 12px;
+    gap: 8px;
+  }
+  .ac-diy-dock {
+    bottom: max(12px, env(safe-area-inset-bottom));
+    width: min(50vw, 390px);
+    padding: 7px 8px;
+  }
+  .ac-right-cluster {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  .ac-app-row {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+  }
+  .ac-app-btn {
+    width: 46px;
+    height: 44px;
+  }
+  .ac-main-action {
+    min-width: 136px;
+    min-height: 54px;
+    padding: 8px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

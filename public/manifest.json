@@ -1,0 +1,19 @@
+{
+  "name": "스노우타운 — 3D 협동 눈사람 & 이글루 마을",
+  "short_name": "스노우타운",
+  "description": "동물의 숲 감성 3D 설원 마을에서 친구들과 함께 눈사람과 이글루를 만드는 모바일 협동 게임",
+  "start_url": "/snowtown/",
+  "scope": "/snowtown/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#bde4ff",
+  "theme_color": "#bde4ff",
+  "icons": [
+    {
+      "src": "/snowtown/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
