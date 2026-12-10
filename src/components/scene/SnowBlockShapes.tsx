@@ -250,14 +250,18 @@ export const BlockPlacementGhost: React.FC = () => {
     <>
       <group ref={groupRef}>
         <group ref={tiltRef}>
-          <mesh geometry={geo}>
+          <mesh geometry={geo} renderOrder={5}>
             <meshStandardMaterial
               ref={meshMatRef}
               color="#6ccfff"
               emissive="#2a9ae0"
               emissiveIntensity={0.55}
               transparent
-              opacity={0.62}
+              opacity={0.58}
+              depthWrite={false}
+              polygonOffset
+              polygonOffsetFactor={-1}
+              polygonOffsetUnits={-1}
               roughness={0.3}
             />
             <Edges threshold={20} color="#ffffff" />
@@ -276,11 +280,9 @@ export const BlockPlacementGhost: React.FC = () => {
   );
 };
 
-// EaseOutBack pop-in bounce + Smart Roof Cutaway when walking inside your own igloo!
+// Solid opaque snow block with crisp easeOutBack pop-in bounce (never turns transparent when stacked or overlapping!)
 const PlacedBlockItem: React.FC<{ block: PlacedSnowBlock }> = ({ block }) => {
-  const { localPlayerRef } = useGame();
   const groupRef = useRef<THREE.Group>(null);
-  const matRef = useRef<THREE.MeshStandardMaterial>(null);
   const geo = useMemo(() => getBlockGeometry(block.shape), [block.shape]);
   const textures = useMemo(() => getProceduralTextures(), []);
 
@@ -299,18 +301,6 @@ const PlacedBlockItem: React.FC<{ block: PlacedSnowBlock }> = ({ block }) => {
     } else if (groupRef.current.scale.y !== 1) {
       groupRef.current.scale.set(1, 1, 1);
     }
-
-    // Smart Roof Cutaway: overhead blocks fade gently when player walks underneath!
-    if (matRef.current && block.y >= 1.15) {
-      const me = localPlayerRef.current;
-      const d = Math.hypot(block.x - me.x, block.z - me.z);
-      const wantFade = d < 2.25;
-      const targetOp = wantFade ? 0.26 : 1.0;
-      if (Math.abs(matRef.current.opacity - targetOp) > 0.02) {
-        matRef.current.transparent = targetOp < 0.99;
-        matRef.current.opacity += (targetOp - matRef.current.opacity) * 0.16;
-      }
-    }
   });
 
   return (
@@ -318,7 +308,6 @@ const PlacedBlockItem: React.FC<{ block: PlacedSnowBlock }> = ({ block }) => {
       <group ref={groupRef} rotation={[block.tiltX, 0, 0]}>
         <mesh geometry={geo} castShadow receiveShadow>
           <meshStandardMaterial
-            ref={matRef}
             color="#f6fbff"
             bumpMap={textures.brickSnowBump}
             bumpScale={0.022}

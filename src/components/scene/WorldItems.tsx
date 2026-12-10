@@ -1,7 +1,8 @@
-import React, { useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GroundSnowBlock, PropType, ThrownSnowball, WorldPropItem } from '../../types/game';
+import { useGame } from '../../store/useGameStore';
 import { SnowBlockShapeMesh } from './SnowBlockShapes';
 
 const PropMeshVisual: React.FC<{ propType: PropType }> = ({ propType }) => {
@@ -80,11 +81,107 @@ const FloatingProp: React.FC<{ item: WorldPropItem }> = ({ item }) => {
   );
 };
 
+// Butter-smooth 60fps Flying Snowballs with stretched flight motion, glowing trail puffs & moving ground shadow!
+const MAX_FLIGHT_BALLS = 20;
+
+const FlyingSnowballsRenderer: React.FC = () => {
+  const { thrownRef } = useGame();
+  const ballMeshRef = useRef<THREE.InstancedMesh>(null);
+  const trail1Ref = useRef<THREE.InstancedMesh>(null);
+  const trail2Ref = useRef<THREE.InstancedMesh>(null);
+  const shadowRef = useRef<THREE.InstancedMesh>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+  const dirVec = useMemo(() => new THREE.Vector3(), []);
+  const upVec = useMemo(() => new THREE.Vector3(0, 1, 0), []);
+  const quat = useMemo(() => new THREE.Quaternion(), []);
+
+  useFrame(() => {
+    const balls = thrownRef.current;
+    const bMesh = ballMeshRef.current;
+    const t1 = trail1Ref.current;
+    const t2 = trail2Ref.current;
+    const sh = shadowRef.current;
+    if (!bMesh || !t1 || !t2 || !sh) return;
+
+    const count = Math.min(balls.length, MAX_FLIGHT_BALLS);
+    for (let i = 0; i < MAX_FLIGHT_BALLS; i++) {
+      if (i < count) {
+        const tb = balls[i];
+        const spd = Math.hypot(tb.vx, tb.vy, tb.vz) || 1;
+        dirVec.set(tb.vx / spd, tb.vy / spd, tb.vz / spd);
+        quat.setFromUnitVectors(upVec, dirVec);
+
+        // Main flying snowball (slightly stretched along velocity for snappy cartoon speed!)
+        dummy.position.set(tb.x, tb.y, tb.z);
+        dummy.quaternion.copy(quat);
+        dummy.scale.set(0.19, 0.25, 0.19);
+        dummy.updateMatrix();
+        bMesh.setMatrixAt(i, dummy.matrix);
+
+        // Trail puff 1 (just behind)
+        dummy.position.set(tb.x - tb.vx * 0.035, tb.y - tb.vy * 0.035, tb.z - tb.vz * 0.035);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(0.14);
+        dummy.updateMatrix();
+        t1.setMatrixAt(i, dummy.matrix);
+
+        // Trail puff 2 (further behind)
+        dummy.position.set(tb.x - tb.vx * 0.075, tb.y - tb.vy * 0.075, tb.z - tb.vz * 0.075);
+        dummy.scale.setScalar(0.09);
+        dummy.updateMatrix();
+        t2.setMatrixAt(i, dummy.matrix);
+
+        // Ground shadow directly underneath flying snowball
+        const shadowScale = Math.max(0.12, 0.28 - tb.y * 0.03);
+        dummy.position.set(tb.x, 0.035, tb.z);
+        dummy.rotation.set(-Math.PI / 2, 0, 0);
+        dummy.scale.set(shadowScale, shadowScale, 1);
+        dummy.updateMatrix();
+        sh.setMatrixAt(i, dummy.matrix);
+      } else {
+        dummy.position.set(0, -50, 0);
+        dummy.scale.setScalar(0.0001);
+        dummy.updateMatrix();
+        bMesh.setMatrixAt(i, dummy.matrix);
+        t1.setMatrixAt(i, dummy.matrix);
+        t2.setMatrixAt(i, dummy.matrix);
+        sh.setMatrixAt(i, dummy.matrix);
+      }
+    }
+
+    bMesh.instanceMatrix.needsUpdate = true;
+    t1.instanceMatrix.needsUpdate = true;
+    t2.instanceMatrix.needsUpdate = true;
+    sh.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <group>
+      <instancedMesh ref={ballMeshRef} args={[undefined, undefined, MAX_FLIGHT_BALLS]} frustumCulled={false} castShadow>
+        <sphereGeometry args={[1, 12, 10]} />
+        <meshStandardMaterial color="#ffffff" emissive="#c6ebff" emissiveIntensity={0.28} roughness={0.68} />
+      </instancedMesh>
+      <instancedMesh ref={trail1Ref} args={[undefined, undefined, MAX_FLIGHT_BALLS]} frustumCulled={false}>
+        <sphereGeometry args={[1, 8, 8]} />
+        <meshBasicMaterial color="#e6f7ff" transparent opacity={0.65} depthWrite={false} />
+      </instancedMesh>
+      <instancedMesh ref={trail2Ref} args={[undefined, undefined, MAX_FLIGHT_BALLS]} frustumCulled={false}>
+        <sphereGeometry args={[1, 8, 8]} />
+        <meshBasicMaterial color="#d2f0ff" transparent opacity={0.38} depthWrite={false} />
+      </instancedMesh>
+      <instancedMesh ref={shadowRef} args={[undefined, undefined, MAX_FLIGHT_BALLS]} frustumCulled={false}>
+        <circleGeometry args={[1, 12]} />
+        <meshBasicMaterial color="#5f7e9c" transparent opacity={0.32} depthWrite={false} />
+      </instancedMesh>
+    </group>
+  );
+};
+
 export const WorldItemsLayer: React.FC<{
   snowBlocks: GroundSnowBlock[];
   props: WorldPropItem[];
   thrownSnowballs: ThrownSnowball[];
-}> = ({ snowBlocks, props, thrownSnowballs }) => {
+}> = ({ snowBlocks, props }) => {
   return (
     <group>
       {/* Carved snow blocks resting on the snow, ready for any co-op friend to pick up & stack! */}
@@ -103,13 +200,8 @@ export const WorldItemsLayer: React.FC<{
         <FloatingProp key={item.id} item={item} />
       ))}
 
-      {/* Flying Playful Thrown Snowballs */}
-      {thrownSnowballs.map((tb) => (
-        <mesh key={tb.id} position={[tb.x, tb.y, tb.z]} castShadow>
-          <sphereGeometry args={[0.18, 10, 8]} />
-          <meshStandardMaterial color="#ffffff" roughness={0.75} />
-        </mesh>
-      ))}
+      {/* 60fps Juicy Flying Snowballs with speed-stretch, trails & shadows */}
+      <FlyingSnowballsRenderer />
     </group>
   );
 };

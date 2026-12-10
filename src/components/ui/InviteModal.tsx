@@ -9,8 +9,7 @@ interface InviteModalProps {
 }
 
 export const InviteModal: React.FC<InviteModalProps> = ({ open, onClose }) => {
-  const { mode, roomCode, inviteToken, hostName, players, onlineServerPlayers, maxServerPlayers, p2pCount, pushToast } =
-    useGame();
+  const { mode, roomCode, inviteToken, hostName, players, p2pCount, pushToast } = useGame();
   const [copied, setCopied] = useState(false);
 
   if (!open) return null;
@@ -90,7 +89,7 @@ export const InviteModal: React.FC<InviteModalProps> = ({ open, onClose }) => {
                     </>
                   ) : (
                     <>
-                      <Globe size={14} /> 온라인 서버 ({onlineServerPlayers}/{maxServerPlayers}명)
+                      <Globe size={14} /> 스노우타운 오픈 서버
                     </>
                   )}
                 </span>
@@ -102,8 +101,8 @@ export const InviteModal: React.FC<InviteModalProps> = ({ open, onClose }) => {
               </div>
 
               <div className="ac-ticket-meta">
-                <span>호스트: {hostName}</span>
-                <span>현재 {playerCount}명 참여 중</span>
+                <span>초대자: {hostName}</span>
+                {mode === 'local' && <span>현재 {playerCount}명 참여 중</span>}
                 {mode === 'local' && p2pCount > 0 && <span>P2P 직결 {p2pCount}</span>}
               </div>
             </div>

@@ -215,8 +215,10 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
   const earsRef = useRef<THREE.Group>(null);
   const scarfTailRef = useRef<THREE.Group>(null);
   const breathRef = useRef<THREE.Mesh>(null);
+  const dizzyStarsRef = useRef<THREE.Group>(null);
 
   const smoothPos = useRef(new THREE.Vector3());
+  const prevYRef = useRef(0);
   const smoothRot = useRef(0);
   const prevRot = useRef(0);
   const bankRoll = useRef(0);
@@ -250,9 +252,12 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
 
     const t = clock.elapsedTime;
     const speedRatio = Math.min(1, p.speed / 5.4);
-    const isAirborne = p.y > 0.06;
+    const vyApprox = (smoothPos.current.y - prevYRef.current) / Math.max(dt, 0.008);
+    prevYRef.current = smoothPos.current.y;
+    const isAirborne = Math.abs(vyApprox) > 0.65;
     const isPushing = Boolean(p.pushingSnowballId);
     const isCarrying = Boolean(p.carrying);
+    const isHitNow = Boolean(p.snowHitUntil && p.snowHitUntil > Date.now());
     const activeEmote = p.emote && p.emote.until > Date.now() ? p.emote.type : null;
 
     walkPhase.current += dt * (4.5 + speedRatio * 8.5);
@@ -269,8 +274,17 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
     groupRef.current.rotation.y = smoothRot.current;
 
     if (shadowRef.current) {
-      const shScale = Math.max(0.55, 1 - smoothPos.current.y * 0.28);
+      shadowRef.current.position.y = isAirborne ? 0.024 : smoothPos.current.y + 0.024;
+      const shScale = isAirborne ? Math.max(0.55, 1 - Math.min(1.4, smoothPos.current.y) * 0.25) : 1;
       shadowRef.current.scale.setScalar(shScale);
+    }
+
+    if (dizzyStarsRef.current) {
+      dizzyStarsRef.current.visible = isHitNow;
+      if (isHitNow) {
+        dizzyStarsRef.current.rotation.y = t * 5.2;
+        dizzyStarsRef.current.position.y = 0.68 + Math.sin(t * 7) * 0.04;
+      }
     }
 
     if (rigRef.current) {
@@ -289,7 +303,10 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
     }
 
     if (bodyRef.current) {
-      if (p.sitting) {
+      if (isHitNow) {
+        bodyRef.current.position.y = Math.abs(Math.sin(t * 14)) * 0.08;
+        bodyRef.current.rotation.set(-0.22, 0, Math.sin(t * 15) * 0.24);
+      } else if (p.sitting) {
         bodyRef.current.position.y += (-0.18 - bodyRef.current.position.y) * (1 - Math.exp(-12 * dt));
         bodyRef.current.rotation.set(0, 0, 0);
       } else if (activeEmote === 'cheer') {
@@ -334,7 +351,12 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
         lz = 0.22,
         rx = 0,
         rz = -0.22;
-      if (isCarrying) {
+      if (isHitNow) {
+        lx = -2.25 + Math.sin(t * 18) * 0.45;
+        rx = -2.25 - Math.sin(t * 18) * 0.45;
+        lz = 0.45;
+        rz = -0.45;
+      } else if (isCarrying) {
         lx = -1.28;
         lz = 0.18;
         rx = -1.28;
@@ -656,11 +678,34 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
               earsRef={earsRef}
             />
 
+            {/* Comedic Spinning Golden Dizzy Stars when struck by a snowball! */}
+            <group ref={dizzyStarsRef} position={[0, 0.68, 0]} visible={false}>
+              {[0, 1, 2].map((idx) => {
+                const a = (idx / 3) * Math.PI * 2;
+                return (
+                  <mesh key={idx} position={[Math.cos(a) * 0.36, 0, Math.sin(a) * 0.36]}>
+                    <octahedronGeometry args={[0.075, 0]} />
+                    <meshStandardMaterial color="#ffe047" emissive="#ffb703" emissiveIntensity={1.2} roughness={0.25} />
+                  </mesh>
+                );
+              })}
+            </group>
+
             {isSnowHit && (
-              <mesh position={[0, 0.02, 0.37]}>
-                <dodecahedronGeometry args={[0.17, 1]} />
-                <meshStandardMaterial color="#ffffff" roughness={0.8} />
-              </mesh>
+              <group position={[0, 0.02, 0.37]}>
+                <mesh>
+                  <dodecahedronGeometry args={[0.19, 1]} />
+                  <meshStandardMaterial color="#ffffff" roughness={0.78} />
+                </mesh>
+                <mesh position={[0.12, -0.09, -0.03]}>
+                  <sphereGeometry args={[0.085, 8, 8]} />
+                  <meshStandardMaterial color="#f2f9ff" roughness={0.8} />
+                </mesh>
+                <mesh position={[-0.11, 0.08, -0.03]}>
+                  <sphereGeometry args={[0.072, 8, 8]} />
+                  <meshStandardMaterial color="#ffffff" roughness={0.8} />
+                </mesh>
+              </group>
             )}
           </group>
 
@@ -689,8 +734,9 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
             style={{ pointerEvents: 'none' }}
           >
             <div className="avatar-overhead">
-              {activeChat && <div className="ac-speech-mini">{activeChat}</div>}
-              {!activeChat && activeEmote && (
+              {isSnowHit && <div className="ac-speech-mini hit">앗 차가워!</div>}
+              {!isSnowHit && activeChat && <div className="ac-speech-mini">{activeChat}</div>}
+              {!isSnowHit && !activeChat && activeEmote && (
                 <div className="ac-speech-mini emote">{EMOTE_LABEL[activeEmote]}</div>
               )}
               <div className={`ac-name-tag ${isLocal ? 'is-local' : ''}`}>{name}</div>

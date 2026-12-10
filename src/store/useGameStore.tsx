@@ -48,6 +48,9 @@ export interface CameraJuiceState {
   jumpRequested: boolean;
   squashY: number;
   squashVel: number;
+  knockVx: number;
+  knockVy: number;
+  knockVz: number;
 }
 
 interface GameContextValue {
@@ -75,6 +78,7 @@ interface GameContextValue {
   thrownSnowballs: ThrownSnowball[];
   contextAction: ContextAction;
   nearbyPlacedBlockId: string | null;
+  snowHitFlashUntil: number;
   toasts: ToastMessage[];
   photoMode: boolean;
   carveModalBallId: string | null;
@@ -145,6 +149,15 @@ interface GameContextValue {
     pushingSnowballId: string | null
   ) => void;
   syncSnowballPush: (ball: SnowballState) => void;
+  reportSnowballHit: (payload: {
+    targetId: string;
+    fromId: string;
+    vx: number;
+    vz: number;
+    x: number;
+    y: number;
+    z: number;
+  }) => void;
   syncMeltStep: (nextBalls: SnowballState[], nextSnowmen: SnowmanState[]) => void;
   addSnowTrail: (x: number, z: number, r: number) => void;
 }
@@ -205,6 +218,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [myId, setMyId] = useState(() => uid('p'));
   const [timeOfDay, setTimeOfDayState] = useState<TimeOfDay>(() => getRealTimeOfDay());
   const [nearbyPlacedBlockId, setNearbyPlacedBlockId] = useState<string | null>(null);
+  const [snowHitFlashUntil, setSnowHitFlashUntil] = useState<number>(0);
   const [players, setPlayers] = useState<Record<string, PlayerState>>({});
   const [snowballs, setSnowballs] = useState<SnowballState[]>([]);
   const [snowmen, setSnowmen] = useState<SnowmanState[]>([]);
@@ -277,6 +291,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     jumpRequested: false,
     squashY: 1,
     squashVel: 0,
+    knockVx: 0,
+    knockVy: 0,
+    knockVz: 0,
   });
 
   const lastNetMoveRef = useRef<number>(0);
@@ -736,7 +753,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
             title:
               snap.networkMode === 'local'
                 ? '우리 와이파이·핫스팟 마을에 도착했어요!'
-                : `스노우타운 오픈 서버 입장! (${snap.onlineServerPlayers}/${snap.maxServerPlayers}명)`,
+                : '스노우타운 오픈 서버에 입장했어요!',
             subtitle: '상단 공유 버튼으로 초대장을 보내 친구와 함께 놀아요!',
             accent: '#3ec495',
           });
@@ -923,10 +940,63 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       socket.on('snowball:thrown', (tb: ThrownSnowball) => {
+        if (thrownRef.current.some((t) => t.id === tb.id)) return;
         thrownRef.current = [...thrownRef.current, tb];
-        setThrownSnowballs([...thrownRef.current]);
         sound.playThrow();
       });
+
+      socket.on(
+        'snowball:hit',
+        (ev: {
+          targetId: string;
+          fromId: string;
+          fromName: string;
+          vx: number;
+          vz: number;
+          x: number;
+          y: number;
+          z: number;
+          snowHitUntil: number;
+        }) => {
+          emitSnowVfx(ev.x, ev.y, ev.z, 'splat');
+          emitSnowVfx(ev.x, ev.y + 0.25, ev.z, 'merge');
+          const until = ev.snowHitUntil || Date.now() + 2800;
+
+          if (playersRef.current[ev.targetId]) {
+            playersRef.current[ev.targetId].snowHitUntil = until;
+          }
+          setPlayersSynced((prev) =>
+            prev[ev.targetId]
+              ? { ...prev, [ev.targetId]: { ...prev[ev.targetId], snowHitUntil: until } }
+              : prev
+          );
+
+          if (ev.targetId === socket.id) {
+            localPlayerRef.current.snowHitUntil = until;
+            const len = Math.hypot(ev.vx, ev.vz) || 1;
+            juiceRef.current.knockVx = (ev.vx / len) * 7.4;
+            juiceRef.current.knockVz = (ev.vz / len) * 7.4;
+            juiceRef.current.knockVy = 3.8;
+            juiceRef.current.trauma = Math.min(1, juiceRef.current.trauma + 0.48);
+            juiceRef.current.fovPunch = Math.min(8, juiceRef.current.fovPunch + 5.5);
+            juiceRef.current.squashY = 0.74;
+            setSnowHitFlashUntil(Date.now() + 2300);
+            sound.playPlayerHit();
+            hapticTap([30, 35, 60]);
+            pushToast({
+              speaker: '눈싸움!',
+              title: `${ev.fromName}님의 눈덩이에 정통으로 맞았어요!`,
+              accent: '#4db8e8',
+            });
+          } else if (ev.fromId === socket.id) {
+            sound.playHitConfirm();
+            juiceRef.current.trauma = Math.min(1, juiceRef.current.trauma + 0.14);
+            hapticTap([14, 18]);
+          } else {
+            sound.playSplat();
+          }
+        }
+      );
 
       socket.on('disconnect', () => {
         setConnected(false);
@@ -1031,6 +1101,30 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           lastBallEmitRef.current[ball.id] = now;
           socketRef.current.emit('snowball:update', { ...ball, vx: 0, vz: 0 });
         }
+      }
+    },
+    [isOnline]
+  );
+
+  const reportSnowballHit = useCallback(
+    (payload: {
+      targetId: string;
+      fromId: string;
+      vx: number;
+      vz: number;
+      x: number;
+      y: number;
+      z: number;
+    }) => {
+      const fromName = playersRef.current[payload.fromId]?.name || localPlayerRef.current.name;
+      if (isOnline && socketRef.current?.connected) {
+        socketRef.current.emit('snowball:hit', { ...payload, fromName });
+      } else {
+        const until = Date.now() + 2800;
+        if (playersRef.current[payload.targetId]) {
+          playersRef.current[payload.targetId].snowHitUntil = until;
+        }
+        sound.playHitConfirm();
       }
     },
     [isOnline]
@@ -1597,27 +1691,48 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       case 'throw_snowball': {
         if (me.carrying?.kind !== 'snowball') return;
-        const speed = 11.5;
+        const speed = 13.8;
+        let aimX = Math.sin(me.rotY);
+        let aimZ = Math.cos(me.rotY);
+
+        // Gentle mobile auto-aim assist toward friends within a ±26° forward cone (< 15m)
+        let bestDot = 0.89;
+        for (const p of Object.values(playersRef.current)) {
+          if (p.id === me.id) continue;
+          const dx = p.x - me.x;
+          const dz = p.z - me.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 0.6 && d < 15.5) {
+            const nx = dx / d;
+            const nz = dz / d;
+            const dot = nx * aimX + nz * aimZ;
+            if (dot > bestDot) {
+              bestDot = dot;
+              aimX = nx;
+              aimZ = nz;
+            }
+          }
+        }
+
         const tb: ThrownSnowball = {
           id: uid('tb'),
           fromId: me.id,
-          x: me.x + Math.sin(me.rotY) * 0.6,
-          y: 1.05,
-          z: me.z + Math.cos(me.rotY) * 0.6,
-          vx: Math.sin(me.rotY) * speed,
-          vy: 3.4,
-          vz: Math.cos(me.rotY) * speed,
+          x: me.x + aimX * 0.65,
+          y: me.y + 1.15,
+          z: me.z + aimZ * 0.65,
+          vx: aimX * speed,
+          vy: 4.1,
+          vz: aimZ * speed,
           createdAt: Date.now(),
         };
         sound.playThrow();
-        hapticTap(14);
-        juiceRef.current.squashY = 1.14;
+        hapticTap(16);
+        juiceRef.current.squashY = 1.18;
+        juiceRef.current.fovPunch = Math.min(5, juiceRef.current.fovPunch + 1.8);
         updateLocalCarrying(null);
+        thrownRef.current = [...thrownRef.current, tb];
         if (isOnline && socketRef.current?.connected) {
           socketRef.current.emit('snowball:throw', tb);
-        } else {
-          thrownRef.current = [...thrownRef.current, tb];
-          setThrownSnowballs([...thrownRef.current]);
         }
         break;
       }
@@ -1666,6 +1781,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         thrownSnowballs,
         contextAction,
         nearbyPlacedBlockId,
+        snowHitFlashUntil,
         toasts,
         photoMode,
         carveModalBallId,
@@ -1714,6 +1830,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         dropCarrying,
         syncLocalPlayerTransform,
         syncSnowballPush,
+        reportSnowballHit,
         syncMeltStep,
         addSnowTrail,
       }}

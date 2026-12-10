@@ -86,7 +86,7 @@ export const LobbyOverlay: React.FC = () => {
               <h1 className="ac-title" style={{ fontSize: 26 }}>오픈 서버 대기 중</h1>
             </div>
             <p className="ac-subtitle">
-              오픈 서버 정원({queueState.online} / {queueState.max}명)이 가득 찼어요.
+              현재 접속자가 많아 잠시 대기 중이에요.
               자리가 나면 자동으로 입장해 드릴게요!
             </p>
           </div>
@@ -116,7 +116,7 @@ export const LobbyOverlay: React.FC = () => {
             <h1 className="ac-title">스노우타운</h1>
           </div>
           <p className="ac-subtitle">
-            눈을 굴려 초대형 눈사람을 만들고, 4가지 눈 블록을 자유롭게 쌓아 이글루 마을을 함께 지어요.
+            눈을 굴려 초대형 눈사람을 만들고, 6가지 눈 블록을 자유롭게 쌓아 이글루 마을을 함께 지어요.
           </p>
         </div>
 
@@ -131,8 +131,7 @@ export const LobbyOverlay: React.FC = () => {
                       {receivedInvite.hostName}님의 초대장이 도착했어요!
                     </div>
                     <div className="ac-inv-sub">
-                      {receivedInvite.networkMode === 'local' ? '네트워크 서버 (와이파이)' : '오픈 서버'} · 현재{' '}
-                      {receivedInvite.playerCount}명 접속 중
+                      {receivedInvite.networkMode === 'local' ? '네트워크 서버 (와이파이·핫스팟)' : '스노우타운 오픈 서버'}
                     </div>
                   </>
                 ) : (
@@ -262,11 +261,7 @@ export const LobbyOverlay: React.FC = () => {
               }
             >
               {connecting ? <Loader2 size={18} className="spin" /> : <Globe size={18} />}
-              <span>
-                {isFull
-                  ? `오픈 서버 대기열 (${serverStats.online}/${serverStats.max} · 대기 ${serverStats.queue})`
-                  : `오픈 서버 입장 (${serverStats.online}/${serverStats.max}명)`}
-              </span>
+              <span>{isFull ? '오픈 서버 대기열 입장' : '오픈 서버 입장'}</span>
             </button>
 
             <button

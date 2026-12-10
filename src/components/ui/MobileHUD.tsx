@@ -25,12 +25,11 @@ export const MobileHUD: React.FC = () => {
   const {
     mode,
     connected,
-    onlineServerPlayers,
-    maxServerPlayers,
     myId,
     players,
     contextAction,
     nearbyPlacedBlockId,
+    snowHitFlashUntil,
     placementUI,
     joyRef,
     cameraYawRef,
@@ -52,6 +51,18 @@ export const MobileHUD: React.FC = () => {
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [diyExpanded, setDiyExpanded] = useState(true);
+  const [hitSplatActive, setHitSplatActive] = useState(false);
+
+  useEffect(() => {
+    const remaining = snowHitFlashUntil - Date.now();
+    if (remaining <= 0) {
+      setHitSplatActive(false);
+      return;
+    }
+    setHitSplatActive(true);
+    const t = window.setTimeout(() => setHitSplatActive(false), remaining);
+    return () => window.clearTimeout(t);
+  }, [snowHitFlashUntil]);
   const [joyVisual, setJoyVisual] = useState<{
     active: boolean;
     baseX: number;
@@ -175,6 +186,16 @@ export const MobileHUD: React.FC = () => {
 
   return (
     <div className="ac-hud-root">
+      {/* Comedic Frost Screen-Splat Overlay when struck by a friend's snowball! */}
+      {hitSplatActive && (
+        <div key={snowHitFlashUntil} className="ac-snow-hit-overlay" aria-hidden="true">
+          <div className="ac-splat-blob b1" />
+          <div className="ac-splat-blob b2" />
+          <div className="ac-splat-blob b3" />
+          <div className="ac-splat-blob b4" />
+        </div>
+      )}
+
       {/* Fullscreen Touch Surface: Left Joystick + Free Vertical/Horizontal 3D Camera Orbit + Pinch Zoom */}
       <div
         className="ac-touch-surface"
@@ -218,10 +239,12 @@ export const MobileHUD: React.FC = () => {
             <span className="ac-code-text">
               {mode === 'solo' ? 'SOLO' : mode === 'local' ? '네트워크' : '오픈서버'}
             </span>
-            <span className="ac-member-count">
-              <Users size={11} />
-              {mode === 'server' ? `${onlineServerPlayers}/${maxServerPlayers}` : playerCount}
-            </span>
+            {mode === 'local' && (
+              <span className="ac-member-count">
+                <Users size={11} />
+                {playerCount}
+              </span>
+            )}
           </button>
 
           <button

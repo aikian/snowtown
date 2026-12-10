@@ -581,6 +581,25 @@ io.on('connection', (socket) => {
     io.to(currentCode).emit('snowball:thrown', tb);
   });
 
+  socket.on('snowball:hit', ({ targetId, fromId, fromName, vx, vz, x, y, z }) => {
+    if (!currentCode || !targetId) return;
+    const room = rooms.get(currentCode);
+    const target = room?.players[targetId];
+    if (!target) return;
+    target.snowHitUntil = Date.now() + 2800;
+    io.to(currentCode).emit('snowball:hit', {
+      targetId,
+      fromId,
+      fromName: String(fromName || '친구').slice(0, 14),
+      vx: Number(vx) || 0,
+      vz: Number(vz) || 0,
+      x: Number(x) || target.x,
+      y: Number(y) || 1.1,
+      z: Number(z) || target.z,
+      snowHitUntil: target.snowHitUntil,
+    });
+  });
+
   socket.on('snowman:create', ({ snowman, removeBallIds }) => {
     if (!currentCode) return;
     const room = rooms.get(currentCode);

@@ -49,6 +49,7 @@ export const GameController: React.FC = () => {
     setNearbyPlacedBlockId,
     syncLocalPlayerTransform,
     syncSnowballPush,
+    reportSnowballHit,
     syncMeltStep,
     addSnowTrail,
     triggerPrimaryAction,
@@ -161,27 +162,17 @@ export const GameController: React.FC = () => {
     velRef.current.x += (targetVx - velRef.current.x) * (1 - Math.exp(-accel * dt));
     velRef.current.z += (targetVz - velRef.current.z) * (1 - Math.exp(-accel * dt));
 
-    // Joyful hop/jump physics with volume-preserving squash & stretch!
-    if (juiceRef.current.jumpRequested) {
-      juiceRef.current.jumpRequested = false;
-      if (playerYRef.current <= 0.02) {
-        velRef.current.y = 6.9;
-        juiceRef.current.squashY = 1.2;
-        sound.playJump();
-        emitSnowVfx(me.x, 0.05, me.z, 'step');
+    // Apply comedic snowball hit knockback impulse if struck!
+    const jNow = juiceRef.current;
+    if (Math.abs(jNow.knockVx) > 0.01 || Math.abs(jNow.knockVz) > 0.01 || jNow.knockVy > 0.01) {
+      velRef.current.x += jNow.knockVx;
+      velRef.current.z += jNow.knockVz;
+      if (jNow.knockVy > 0.01) {
+        velRef.current.y = Math.max(velRef.current.y, jNow.knockVy);
       }
-    }
-
-    if (playerYRef.current > 0 || velRef.current.y > 0) {
-      playerYRef.current += velRef.current.y * dt;
-      velRef.current.y -= 21 * dt;
-      if (playerYRef.current <= 0) {
-        playerYRef.current = 0;
-        velRef.current.y = 0;
-        juiceRef.current.squashY = 0.82;
-        sound.playLand(surface);
-        emitSnowVfx(me.x, 0.04, me.z, 'land');
-      }
+      jNow.knockVx = 0;
+      jNow.knockVy = 0;
+      jNow.knockVz = 0;
     }
 
     let nx = me.x + velRef.current.x * dt;
@@ -224,18 +215,71 @@ export const GameController: React.FC = () => {
       const smR = (sm.tiers[0]?.radius ?? 0.7) * (sm.meltScale ?? 1);
       resolveCircle(sm.x, sm.z, smR * 0.86);
     }
+
+    // Placed Snow Blocks: jump onto & stand/climb on top of blocks, while blocking side walk-through!
+    let supportGroundY = 0;
+    const curFeetY = playerYRef.current;
     for (const pb of placedBlocksRef.current) {
-      if (pb.y < 0.95 && pb.shape !== 'arch' && playerYRef.current < 0.48) {
-        resolveCircle(pb.x, pb.z, 0.34);
+      const blockTop = pb.y + BLOCK_UNIT.height * 0.5;
+      const blockBot = pb.y - BLOCK_UNIT.height * 0.5;
+      const dx = nx - pb.x;
+      const dz = nz - pb.z;
+      const cosR = Math.cos(-pb.rotY);
+      const sinR = Math.sin(-pb.rotY);
+      const lx = dx * cosR - dz * sinR;
+      const lz = dx * sinR + dz * cosR;
+
+      const onTopFootprint = Math.abs(lx) < 0.64 && Math.abs(lz) < 0.44;
+      if (onTopFootprint && curFeetY >= blockTop - 0.28) {
+        if (blockTop > supportGroundY) {
+          supportGroundY = blockTop;
+        }
+      } else if (
+        pb.shape !== 'arch' &&
+        curFeetY < blockTop - 0.24 &&
+        curFeetY + 1.35 > blockBot &&
+        Math.abs(lx) < 0.72 &&
+        Math.abs(lz) < 0.52
+      ) {
+        resolveCircle(pb.x, pb.z, 0.36);
       }
     }
 
+    // Joyful hop/jump physics with standing & chain-jumping on snow blocks!
+    if (juiceRef.current.jumpRequested) {
+      juiceRef.current.jumpRequested = false;
+      if (playerYRef.current <= supportGroundY + 0.06) {
+        velRef.current.y = 7.4;
+        juiceRef.current.squashY = 1.22;
+        sound.playJump();
+        emitSnowVfx(nx, supportGroundY + 0.05, nz, 'step');
+      }
+    }
+
+    if (playerYRef.current > supportGroundY || velRef.current.y > 0) {
+      playerYRef.current += velRef.current.y * dt;
+      velRef.current.y -= 21 * dt;
+      if (playerYRef.current <= supportGroundY) {
+        playerYRef.current = supportGroundY;
+        velRef.current.y = 0;
+        juiceRef.current.squashY = 0.82;
+        sound.playLand(supportGroundY > 0.05 ? 'snow' : surface);
+        emitSnowVfx(nx, supportGroundY + 0.04, nz, 'land');
+      }
+    } else if (playerYRef.current < supportGroundY) {
+      // Smooth auto-step up small height ledges onto a snow block
+      playerYRef.current = supportGroundY;
+      velRef.current.y = 0;
+    }
+
+    const onSolidGround = Math.abs(playerYRef.current - supportGroundY) < 0.06;
     const nowPerf = performance.now();
-    if (moveSpeed > 1.2 && playerYRef.current < 0.05) {
-      sound.playFootstep(surface);
-      if (surface === 'snow' && nowPerf - lastStepVfxRef.current > 240) {
+    if (moveSpeed > 1.2 && onSolidGround) {
+      const stepSurf = supportGroundY > 0.05 ? 'snow' : surface;
+      sound.playFootstep(stepSurf);
+      if (stepSurf === 'snow' && nowPerf - lastStepVfxRef.current > 240) {
         lastStepVfxRef.current = nowPerf;
-        emitSnowVfx(nx, 0.02, nz, 'step');
+        emitSnowVfx(nx, playerYRef.current + 0.02, nz, 'step');
       }
     }
 
@@ -346,18 +390,61 @@ export const GameController: React.FC = () => {
       }
     }
 
-    // 3. Thrown snowballs with splat snow burst
+    // 3. Juicy Thrown Snowballs with multiplayer hit sync, snowman poofs & double splat bursts!
     if (thrownRef.current.length > 0) {
       const alive = [];
       for (const tb of thrownRef.current) {
         tb.x += tb.vx * dt;
         tb.y += tb.vy * dt;
         tb.z += tb.vz * dt;
-        tb.vy -= 14 * dt;
+        tb.vy -= 12.5 * dt;
         let hit = false;
+
+        // Check player hits (authoritative by thrower so each hit broadcasts cleanly once!)
         for (const p of Object.values(playersRef.current)) {
-          if (p.id !== tb.fromId && Math.hypot(p.x - tb.x, p.z - tb.z) < 0.65 && tb.y < 1.8) {
-            p.snowHitUntil = Date.now() + 2600;
+          if (
+            p.id !== tb.fromId &&
+            Math.hypot(p.x - tb.x, p.z - tb.z) < 0.85 &&
+            tb.y >= p.y - 0.1 &&
+            tb.y <= p.y + 1.95
+          ) {
+            emitSnowVfx(tb.x, tb.y, tb.z, 'splat');
+            if (tb.fromId === me.id) {
+              reportSnowballHit({
+                targetId: p.id,
+                fromId: tb.fromId,
+                vx: tb.vx,
+                vz: tb.vz,
+                x: tb.x,
+                y: tb.y,
+                z: tb.z,
+              });
+            }
+            hit = true;
+            break;
+          }
+        }
+        if (hit) continue;
+
+        // Fun snow-poof bounce when hitting snowmen!
+        for (const sm of snowmenRef.current) {
+          const smR = (sm.tiers[0]?.radius ?? 0.7) * (sm.meltScale ?? 1);
+          if (Math.hypot(sm.x - tb.x, sm.z - tb.z) < smR + 0.25 && tb.y < smR * 3.2) {
+            sound.playHitConfirm();
+            emitSnowVfx(tb.x, tb.y, tb.z, 'splat');
+            emitSnowVfx(tb.x, tb.y + 0.15, tb.z, 'merge');
+            hit = true;
+            break;
+          }
+        }
+        if (hit) continue;
+
+        // Check placed snow block impacts
+        for (const pb of placedBlocksRef.current) {
+          if (
+            Math.hypot(pb.x - tb.x, pb.z - tb.z) < 0.56 &&
+            Math.abs(pb.y - tb.y) < 0.34
+          ) {
             sound.playSplat();
             emitSnowVfx(tb.x, tb.y, tb.z, 'splat');
             hit = true;
@@ -365,12 +452,13 @@ export const GameController: React.FC = () => {
           }
         }
         if (hit) continue;
+
         if (tb.y <= 0.14) {
           sound.playSplat();
           emitSnowVfx(tb.x, 0.12, tb.z, 'splat');
           continue;
         }
-        if (Date.now() - tb.createdAt < 2500) {
+        if (Date.now() - tb.createdAt < 2800) {
           alive.push(tb);
         }
       }

@@ -311,10 +311,29 @@ class CozySoundEngine {
     this.playTone('sine', 640, 280, 0.13, 0.085);
   }
 
-  // 12. Snowball splat impact
+  // 12. Snowball splat impact (ground / wall)
   public playSplat() {
     this.playNoiseBurst(0.16, 'bandpass', 1500, 360, 0.9, 0.16);
     this.playTone('sine', 190, 72, 0.11, 0.12);
+  }
+
+  // 12b. Slapstick player-hit splat + cartoon dizzy boing!
+  public playPlayerHit() {
+    this.playNoiseBurst(0.22, 'bandpass', 1750, 320, 0.85, 0.22);
+    this.playTone('sine', 240, 82, 0.14, 0.16);
+    // Cute Animal Crossing slapstick spring boing
+    this.playTone('triangle', 340, 620, 0.12, 0.12, 0.04);
+    this.playTone('sine', 620, 410, 0.16, 0.09, 0.13);
+    // Twinkling dizzy star chimes
+    this.playTone('sine', 1175, 1318, 0.14, 0.06, 0.18);
+    this.playTone('sine', 1568, 1760, 0.16, 0.055, 0.26);
+  }
+
+  // 12c. Satisfying hit-confirm pop when your snowball lands on a friend!
+  public playHitConfirm() {
+    this.playNoiseBurst(0.14, 'bandpass', 1900, 520, 1.1, 0.16);
+    this.playTone('triangle', 520, 880, 0.1, 0.14);
+    this.playTone('sine', 880, 1320, 0.14, 0.1, 0.06);
   }
 
   // 13. Decorate snowman sparkle glockenspiel
