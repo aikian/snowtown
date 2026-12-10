@@ -12,6 +12,7 @@ export default defineConfig({
         target: 'http://localhost:3001',
         ws: true,
         changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/snowtown/, ''),
       },
       '/snowtown/api': {
         target: 'http://localhost:3001',

@@ -25,7 +25,7 @@ if (fs.existsSync(distDir)) {
 
 const server = http.createServer(app);
 const io = new Server(server, {
-  path: `${BASE_PATH}/socket.io`,
+  path: '/socket.io',
   cors: { origin: '*' },
 });
 
@@ -401,9 +401,10 @@ io.on('connection', (socket) => {
 });
 
 if (fs.existsSync(distDir)) {
-  app.get('/', (_req, res) => res.redirect(`${BASE_PATH}/`));
+  app.get('/', (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
   app.get(`${BASE_PATH}`, (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
   app.get(`${BASE_PATH}/*`, (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
+  app.get('*', (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
 }
 
 const PORT = process.env.PORT || 3001;

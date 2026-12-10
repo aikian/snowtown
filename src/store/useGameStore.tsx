@@ -449,10 +449,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         socketRef.current.disconnect();
       }
 
-      // Works seamlessly at both /snowtown/ (select.uxo.kr/snowtown) and local dev!
+      // Behind Coolify Traefik stripprefix=/snowtown, client uses /snowtown/socket.io -> server receives /socket.io
       const socketPath = window.location.pathname.startsWith('/snowtown')
         ? '/snowtown/socket.io'
-        : '/snowtown/socket.io';
+        : '/socket.io';
 
       const socket = io({
         path: socketPath,
