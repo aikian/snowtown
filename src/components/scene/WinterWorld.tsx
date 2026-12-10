@@ -219,21 +219,35 @@ const StorybookCottage: React.FC<{ cottage: CottageLandmark; isDark: boolean }> 
         <meshStandardMaterial map={textures.woodAlbedo} color="#b78355" roughness={0.9} />
       </mesh>
 
-      {/* Warm mullioned cottage windows */}
+      {/* Warm mullioned cottage windows with crisp glass & white crossbars */}
       {[-1.22, 1.22].map((wx, i) => (
         <group key={i} position={[wx, 1.48, 1.74]}>
           <mesh>
-            <boxGeometry args={[0.78, 0.78, 0.08]} />
+            <boxGeometry args={[0.8, 0.8, 0.08]} />
             <meshStandardMaterial color="#8f5f3c" roughness={0.85} />
           </mesh>
-          <mesh position={[0, 0, 0.03]}>
-            <planeGeometry args={[0.64, 0.64]} />
+          <mesh position={[0, 0, 0.046]}>
+            <planeGeometry args={[0.66, 0.66]} />
             <meshStandardMaterial
               color={windowColor}
               emissive={windowEmissive}
-              emissiveIntensity={isDark ? 1.5 : 0}
-              roughness={0.25}
+              emissiveIntensity={isDark ? 1.55 : 0}
+              roughness={0.22}
             />
+          </mesh>
+          {/* Crisp white window mullions */}
+          <mesh position={[0, 0, 0.054]}>
+            <boxGeometry args={[0.66, 0.055, 0.015]} />
+            <meshStandardMaterial color="#fffdf4" roughness={0.8} />
+          </mesh>
+          <mesh position={[0, 0, 0.054]}>
+            <boxGeometry args={[0.055, 0.66, 0.015]} />
+            <meshStandardMaterial color="#fffdf4" roughness={0.8} />
+          </mesh>
+          {/* Little snow sill under window */}
+          <mesh position={[0, -0.42, 0.07]}>
+            <boxGeometry args={[0.86, 0.09, 0.14]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.85} />
           </mesh>
         </group>
       ))}
@@ -244,16 +258,44 @@ const StorybookCottage: React.FC<{ cottage: CottageLandmark; isDark: boolean }> 
   );
 };
 
-// Charming Wooden Arch Bridge
+// Charming Wooden Arch Bridge over an organic rounded frozen brook
 const CozyWoodenBridge: React.FC = () => {
   const textures = useMemo(() => getProceduralTextures(), []);
   const planks = useMemo(() => Array.from({ length: 9 }, (_, i) => (i - 4) * 0.56), []);
+  const brookGeo = useMemo(() => {
+    const s = new THREE.Shape();
+    const w = 1.45;
+    const h = 4.6;
+    s.absarc(0, h, w, 0, Math.PI, false);
+    s.absarc(0, -h, w, Math.PI, Math.PI * 2, false);
+    s.closePath();
+    const g = new THREE.ShapeGeometry(s, 20);
+    g.rotateX(-Math.PI / 2);
+    g.computeVertexNormals();
+    return g;
+  }, []);
+  const brookRimGeo = useMemo(() => {
+    const s = new THREE.Shape();
+    const w = 1.85;
+    const h = 4.85;
+    s.absarc(0, h, w, 0, Math.PI, false);
+    s.absarc(0, -h, w, Math.PI, Math.PI * 2, false);
+    s.closePath();
+    const g = new THREE.ShapeGeometry(s, 20);
+    g.rotateX(-Math.PI / 2);
+    g.computeVertexNormals();
+    return g;
+  }, []);
+
   return (
     <group position={[WOOD_BRIDGE.x, 0, WOOD_BRIDGE.z]} rotation={[0, WOOD_BRIDGE.rotY, 0]}>
-      {/* Frozen creek underneath */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.025, 0]} receiveShadow>
-        <planeGeometry args={[2.8, 9.5]} />
-        <meshStandardMaterial map={textures.iceAlbedo} color="#a8defa" roughness={0.14} metalness={0.08} />
+      {/* Soft snow bank rim around brook */}
+      <mesh geometry={brookRimGeo} position={[0, 0.014, 0]} receiveShadow>
+        <meshStandardMaterial color="#e8f5fd" roughness={0.88} />
+      </mesh>
+      {/* Rounded organic frozen brook */}
+      <mesh geometry={brookGeo} position={[0, 0.028, 0]} receiveShadow>
+        <meshStandardMaterial color="#a6dcf9" roughness={0.24} metalness={0.04} />
       </mesh>
       {/* Arched wooden deck planks */}
       {planks.map((px, idx) => {
@@ -736,16 +778,20 @@ export const WinterWorld: React.FC<WinterWorldProps> = ({ timeOfDay }) => {
         <SnowyTree key={t.id} x={t.x} z={t.z} scale={t.scale} variant={t.variant} />
       ))}
 
-      {/* Snow-Dusted Round Boulders */}
+      {/* Snow-Dusted Round Boulders (clean snow pillow with zero z-fighting) */}
       {ROCKS.map((r) => (
         <group key={r.id} position={[r.x, 0, r.z]} scale={r.scale}>
-          <mesh position={[0, 0.42, 0]} castShadow receiveShadow>
-            <dodecahedronGeometry args={[0.74, 1]} />
-            <meshStandardMaterial color="#94a1b2" roughness={0.92} />
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
+            <circleGeometry args={[0.92, 14]} />
+            <meshBasicMaterial color="#aec5db" transparent opacity={0.3} />
           </mesh>
-          <mesh position={[0, 0.8, 0]} scale={[0.86, 0.42, 0.86]}>
-            <sphereGeometry args={[0.7, 10, 8]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.85} />
+          <mesh position={[0, 0.4, 0]} scale={[1.05, 0.78, 0.96]} castShadow receiveShadow>
+            <icosahedronGeometry args={[0.74, 2]} />
+            <meshStandardMaterial color="#8d9bae" roughness={0.92} />
+          </mesh>
+          <mesh position={[0, 0.76, 0]} scale={[0.94, 0.34, 0.88]} castShadow>
+            <sphereGeometry args={[0.66, 14, 10]} />
+            <meshStandardMaterial color="#ffffff" roughness={0.84} />
           </mesh>
         </group>
       ))}

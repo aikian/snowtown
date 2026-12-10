@@ -121,8 +121,9 @@ input:focus-visible {
   margin: 6px auto 0;
   max-width: 320px;
   font-size: 13px;
-  line-height: 1.4;
+  line-height: 1.45;
   color: var(--ac-ink-soft);
+  word-break: keep-all;
 }
 
 .ac-passport-body {
@@ -539,6 +540,13 @@ input:focus-visible {
   border-radius: 10px;
   color: #ffffff;
   font-size: 11px;
+}
+
+.ac-dialogue-title,
+.ac-dialogue-sub,
+.ac-sheet-header p,
+.ac-diy-tip {
+  word-break: keep-all;
 }
 
 .ac-dialogue-title {

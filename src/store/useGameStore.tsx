@@ -663,12 +663,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         pushToast({
-          speaker: snap.networkMode === 'local' ? '와이파이 협동' : '마을 방송',
+          speaker: snap.networkMode === 'local' ? '네트워크 서버' : '오픈 서버',
           title:
             snap.networkMode === 'local'
-              ? `같은 네트워크 방 [${snap.roomCode}] 입장!`
-              : `서버 마을 [${snap.roomCode}] 입장 완료!`,
-          subtitle: '상단 [초대장] 버튼으로 친구에게 초대장을 보내 함께 놀아요!',
+              ? '우리 와이파이·핫스팟 마을에 도착했어요!'
+              : `스노우타운 오픈 서버 입장! (${snap.onlineServerPlayers}/${snap.maxServerPlayers}명)`,
+          subtitle: '상단 공유 버튼으로 초대장을 보내 친구와 함께 놀아요!',
           accent: '#3ec495',
         });
       });
@@ -1299,8 +1299,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     switch (action.type) {
       case 'make_snowball': {
-        const fx = me.x + Math.sin(me.rotY) * 0.95;
-        const fz = me.z + Math.cos(me.rotY) * 0.95;
+        const fx = me.x + Math.sin(me.rotY) * 1.25;
+        const fz = me.z + Math.cos(me.rotY) * 1.25;
         const now = Date.now();
         const ball: SnowballState = {
           id: uid('sb'),
@@ -1308,7 +1308,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           z: fz,
           vx: 0,
           vz: 0,
-          radius: 0.25,
+          radius: 0.3,
           rotX: 0,
           rotZ: 0,
           pushers: [],

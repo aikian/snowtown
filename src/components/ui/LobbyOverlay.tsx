@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Users,
   Compass,
   Wifi,
   Globe,
@@ -21,7 +20,6 @@ export const LobbyOverlay: React.FC = () => {
     queueState,
     joinError,
     cancelQueue,
-    clearJoinError,
   } = useGame();
 
   const [name, setName] = useState('눈토끼');
@@ -31,15 +29,13 @@ export const LobbyOverlay: React.FC = () => {
   const [coatColor, setCoatColor] = useState(COAT_COLORS[0]);
   const [skinColor] = useState(SKIN_COLORS[0]);
 
-  const [multiTab, setMultiTab] = useState<'server' | 'local' | 'invite'>('server');
-  const [inviteCodeInput, setInviteCodeInput] = useState('');
   const [receivedInvite, setReceivedInvite] = useState<InviteInfo | null>(null);
   const [serverStats, setServerStats] = useState<{
     online: number;
     max: number;
     queue: number;
-    nearbyCount: number;
-  }>({ online: 0, max: 30, queue: 0, nearbyCount: 0 });
+    networkPlayers: number;
+  }>({ online: 0, max: 30, queue: 0, networkPlayers: 0 });
 
   useEffect(() => {
     const apiBase = getApiBase();
@@ -52,7 +48,7 @@ export const LobbyOverlay: React.FC = () => {
               online: d.onlineServerPlayers ?? 0,
               max: d.maxServerPlayers ?? 30,
               queue: d.queueLength ?? 0,
-              nearbyCount: Array.isArray(d.nearbyRooms) ? d.nearbyRooms.length : 0,
+              networkPlayers: d.networkPlayers ?? 0,
             });
           }
         })
@@ -65,13 +61,9 @@ export const LobbyOverlay: React.FC = () => {
     const inv = params.get('invite');
     if (inv) {
       const cleanInv = inv.trim().toUpperCase();
-      setInviteCodeInput(cleanInv);
-      setMultiTab('invite');
       fetch(`${apiBase}/api/invite/${encodeURIComponent(cleanInv)}`)
         .then((r) => r.json())
-        .then((info: InviteInfo) => {
-          setReceivedInvite(info);
-        })
+        .then((info: InviteInfo) => setReceivedInvite(info))
         .catch(() => {});
     }
 
@@ -80,7 +72,6 @@ export const LobbyOverlay: React.FC = () => {
 
   const appearance = { hatStyle, hatColor, scarfColor, coatColor, skinColor };
 
-  // Waiting Queue Screen when Server reaches 30 / 30 players!
   if (queueState) {
     const aheadText =
       queueState.ahead === 0
@@ -92,11 +83,11 @@ export const LobbyOverlay: React.FC = () => {
           <div className="ac-passport-top">
             <div className="ac-brand-row">
               <Clock size={22} color="#3ec495" />
-              <h1 className="ac-title" style={{ fontSize: 26 }}>서버 입장 대기 중</h1>
+              <h1 className="ac-title" style={{ fontSize: 26 }}>오픈 서버 대기 중</h1>
             </div>
             <p className="ac-subtitle">
-              현재 온라인 서버가 가득 찼어요 ({queueState.online} / {queueState.max}명).
-              자리가 나면 자동으로 바로 입장해 드릴게요!
+              오픈 서버 정원({queueState.online} / {queueState.max}명)이 가득 찼어요.
+              자리가 나면 자동으로 입장해 드릴게요!
             </p>
           </div>
           <div className="ac-passport-body">
@@ -114,6 +105,8 @@ export const LobbyOverlay: React.FC = () => {
     );
   }
 
+  const isFull = serverStats.online >= serverStats.max;
+
   return (
     <div className="ac-lobby-backdrop">
       <div className="ac-passport-card">
@@ -123,12 +116,11 @@ export const LobbyOverlay: React.FC = () => {
             <h1 className="ac-title">스노우타운</h1>
           </div>
           <p className="ac-subtitle">
-            눈을 오래 굴려 초대형 눈사람을 빚고, 친구에게 초대장을 보내 4가지 블록으로 이글루를 함께 지어요.
+            눈을 굴려 초대형 눈사람을 만들고, 4가지 눈 블록을 자유롭게 쌓아 이글루 마을을 함께 지어요.
           </p>
         </div>
 
         <div className="ac-passport-body">
-          {/* Received Invite Banner when arriving via Share Link */}
           {receivedInvite && (
             <div className={`ac-invite-banner ${receivedInvite.valid ? 'valid' : 'invalid'}`}>
               <Ticket size={18} />
@@ -139,12 +131,12 @@ export const LobbyOverlay: React.FC = () => {
                       {receivedInvite.hostName}님의 초대장이 도착했어요!
                     </div>
                     <div className="ac-inv-sub">
-                      {receivedInvite.networkMode === 'local' ? '같은 와이파이/핫스팟 방' : '온라인 서버 방'} · 현재{' '}
-                      {receivedInvite.playerCount}명 참여 중
+                      {receivedInvite.networkMode === 'local' ? '네트워크 서버 (와이파이)' : '오픈 서버'} · 현재{' '}
+                      {receivedInvite.playerCount}명 접속 중
                     </div>
                   </>
                 ) : (
-                  <div className="ac-inv-title">만료되었거나 유효하지 않은 초대장이에요.</div>
+                  <div className="ac-inv-title">초대장이 만료되었어요. 아래 서버로 바로 입장해 보세요!</div>
                 )}
               </div>
             </div>
@@ -234,133 +226,67 @@ export const LobbyOverlay: React.FC = () => {
             </div>
           </div>
 
-          {/* Multiplayer Mode Selector: Server (30 cap) / Same Wi-Fi & Hotspot / Invite Ticket Join */}
-          <div className="ac-mode-tabs">
-            <button
-              type="button"
-              className={`ac-mode-tab ${multiTab === 'server' ? 'active' : ''}`}
-              onClick={() => {
-                clearJoinError();
-                setMultiTab('server');
-              }}
-            >
-              <Globe size={15} />
-              <span>서버 ({serverStats.online}/{serverStats.max})</span>
-            </button>
-            <button
-              type="button"
-              className={`ac-mode-tab ${multiTab === 'local' ? 'active' : ''}`}
-              onClick={() => {
-                clearJoinError();
-                setMultiTab('local');
-              }}
-            >
-              <Wifi size={15} />
-              <span>와이파이·핫스팟</span>
-            </button>
-            <button
-              type="button"
-              className={`ac-mode-tab ${multiTab === 'invite' ? 'active' : ''}`}
-              onClick={() => {
-                clearJoinError();
-                setMultiTab('invite');
-              }}
-            >
-              <Ticket size={15} />
-              <span>초대장 입장</span>
-            </button>
-          </div>
-
+          {/* Direct 1-Tap Entry: Invited -> Open Server (Single 30-cap Server) -> Network Server (Wi-Fi/Hotspot) -> Solo */}
           <div className="ac-cta-stack">
-            {multiTab === 'server' && (
-              <>
-                <div className="ac-mode-desc">
-                  온라인 서버는 최대 {serverStats.max}명까지 동시 접속해요
-                  {serverStats.online >= serverStats.max
-                    ? ` · 현재 만원 (대기 ${serverStats.queue}명)`
-                    : ' · 방을 만들고 초대장을 공유하세요'}
-                </div>
-                <button
-                  type="button"
-                  disabled={connecting}
-                  className="ac-btn mint"
-                  onClick={() =>
-                    joinGame({
-                      name,
-                      appearance,
-                      mode: 'server',
-                      action: 'create',
-                    })
-                  }
-                >
-                  {connecting ? <Loader2 size={18} className="spin" /> : <Users size={18} />}
-                  <span>
-                    {serverStats.online >= serverStats.max
-                      ? `서버 대기열 입장 (${serverStats.queue}명 대기)`
-                      : '온라인 서버 마을 만들기'}
-                  </span>
-                </button>
-              </>
+            {receivedInvite?.valid && (
+              <button
+                type="button"
+                disabled={connecting}
+                className="ac-btn mint"
+                onClick={() =>
+                  joinGame({
+                    name,
+                    appearance,
+                    mode: receivedInvite.networkMode,
+                    action: 'join',
+                    inviteToken: receivedInvite.inviteToken,
+                  })
+                }
+              >
+                {connecting ? <Loader2 size={18} className="spin" /> : <Ticket size={18} />}
+                <span>초대장으로 바로 입장하기</span>
+              </button>
             )}
 
-            {multiTab === 'local' && (
-              <>
-                <div className="ac-mode-desc">
-                  같은 와이파이·핫스팟 친구와 직결(P2P) 협동! 서버 30명 제한 없이 쾌적해요
-                  {serverStats.nearbyCount > 0 ? ` · 같은 네트워크에 방 ${serverStats.nearbyCount}개 활성` : ''}
-                </div>
-                <button
-                  type="button"
-                  disabled={connecting}
-                  className="ac-btn mint"
-                  onClick={() =>
-                    joinGame({
-                      name,
-                      appearance,
-                      mode: 'local',
-                      action: 'create',
-                    })
-                  }
-                >
-                  {connecting ? <Loader2 size={18} className="spin" /> : <Wifi size={18} />}
-                  <span>와이파이 · 핫스팟 방 만들기</span>
-                </button>
-              </>
-            )}
+            <button
+              type="button"
+              disabled={connecting}
+              className="ac-btn mint"
+              onClick={() =>
+                joinGame({
+                  name,
+                  appearance,
+                  mode: 'server',
+                  action: 'create',
+                })
+              }
+            >
+              {connecting ? <Loader2 size={18} className="spin" /> : <Globe size={18} />}
+              <span>
+                {isFull
+                  ? `오픈 서버 대기열 (${serverStats.online}/${serverStats.max} · 대기 ${serverStats.queue})`
+                  : `오픈 서버 입장 (${serverStats.online}/${serverStats.max}명)`}
+              </span>
+            </button>
 
-            {multiTab === 'invite' && (
-              <>
-                <div className="ac-mode-desc">
-                  친구에게 [공유하기]로 받은 초대장 링크를 열거나 초대 코드를 입력하세요.
-                </div>
-                <div className="ac-coop-row">
-                  <input
-                    className="ac-input ac-code-input"
-                    value={inviteCodeInput}
-                    maxLength={24}
-                    onChange={(e) => setInviteCodeInput(e.target.value.toUpperCase())}
-                    placeholder="초대 코드 (SNOW-XXXX-YYYY)"
-                  />
-                  <button
-                    type="button"
-                    disabled={connecting || !inviteCodeInput.trim()}
-                    className="ac-btn mint"
-                    onClick={() =>
-                      joinGame({
-                        name,
-                        appearance,
-                        mode: receivedInvite?.networkMode === 'local' ? 'local' : 'server',
-                        action: 'join',
-                        inviteToken: inviteCodeInput,
-                      })
-                    }
-                  >
-                    {connecting ? <Loader2 size={18} className="spin" /> : <Ticket size={18} />}
-                    <span>입장</span>
-                  </button>
-                </div>
-              </>
-            )}
+            <button
+              type="button"
+              disabled={connecting}
+              className="ac-btn sky"
+              onClick={() =>
+                joinGame({
+                  name,
+                  appearance,
+                  mode: 'local',
+                  action: 'create',
+                })
+              }
+            >
+              <Wifi size={18} />
+              <span>
+                네트워크 서버 (와이파이·핫스팟{serverStats.networkPlayers > 0 ? ` · ${serverStats.networkPlayers}명` : ''})
+              </span>
+            </button>
 
             <button
               type="button"
@@ -368,7 +294,7 @@ export const LobbyOverlay: React.FC = () => {
               onClick={() => joinGame({ name, appearance, mode: 'solo' })}
             >
               <Compass size={17} />
-              <span>혼자 마을 산책하기 (솔로)</span>
+              <span>혼자 마을 산책 (솔로)</span>
             </button>
           </div>
         </div>

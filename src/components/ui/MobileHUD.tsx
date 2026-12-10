@@ -274,11 +274,11 @@ export const MobileHUD: React.FC = () => {
                 {mode === 'local' ? <Wifi size={15} color="#2ea379" /> : <LeafEmblem size={16} />}
                 <span className={`ac-live-dot ${mode !== 'solo' && connected ? 'on' : ''}`} />
                 <span className="ac-code-text">
-                  {mode === 'solo' ? 'SOLO' : roomCode}
+                  {mode === 'solo' ? 'SOLO' : mode === 'local' ? '네트워크' : '오픈서버'}
                 </span>
                 <span className="ac-member-count">
                   <Users size={11} />
-                  {mode === 'server' ? `${playerCount}·${onlineServerPlayers}/${maxServerPlayers}` : playerCount}
+                  {mode === 'server' ? `${onlineServerPlayers}/${maxServerPlayers}` : playerCount}
                 </span>
               </button>
 
@@ -294,9 +294,6 @@ export const MobileHUD: React.FC = () => {
             </div>
 
             <div className="ac-top-right">
-              <button type="button" className="ac-nook-icon" onClick={recenterCamera} aria-label="시점 정면">
-                <Compass size={16} />
-              </button>
               <button type="button" className="ac-nook-icon" onClick={cycleTime} aria-label="시간대 전환">
                 {timeOfDay === 'morning' && <Sun size={16} />}
                 {timeOfDay === 'sunset' && <Sunset size={16} />}
@@ -423,16 +420,20 @@ export const MobileHUD: React.FC = () => {
 
           {/* Slim Right-Edge Mini Rail + Jump & Main Action (leaves center playfield 100% open!) */}
           <div className="ac-right-rail">
+            <button type="button" className="ac-rail-btn" onClick={recenterCamera} aria-label="시점 정면">
+              <Compass size={16} />
+              <span>시점</span>
+            </button>
             <button type="button" className="ac-rail-btn" onClick={() => setGuideOpen(true)} aria-label="가이드">
-              <CircleDot size={17} />
+              <CircleDot size={16} />
               <span>가이드</span>
             </button>
             <button type="button" className="ac-rail-btn" onClick={undoNearestPlacedBlock} aria-label="회수">
-              <Undo2 size={17} />
+              <Undo2 size={16} />
               <span>회수</span>
             </button>
             <button type="button" className="ac-rail-btn" onClick={() => setEmoteOpen(true)} aria-label="소통">
-              <MessageCircle size={17} />
+              <MessageCircle size={16} />
               <span>소통</span>
             </button>
           </div>

@@ -457,8 +457,10 @@ export const GameController: React.FC = () => {
         }
       }
 
+      // Auto-lift tilted ground blocks slightly so corners never sink below the snow floor!
+      const tiltLift = Math.abs(Math.sin(p.tiltX)) * (BLOCK_UNIT.depth * 0.44);
       p.previewX = gx;
-      p.previewY = gy;
+      p.previewY = Math.max(BLOCK_UNIT.height * 0.5 + tiltLift, gy);
       p.previewZ = gz;
       p.previewRotY = rotY;
       p.previewTiltX = p.tiltX;

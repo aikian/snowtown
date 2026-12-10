@@ -1,5 +1,6 @@
 import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { Edges } from '@react-three/drei';
 import * as THREE from 'three';
 import { BlockShape, IglooGuide, PlacedSnowBlock } from '../../types/game';
 import { BLOCK_UNIT } from '../../utils/blockShapes';
@@ -221,6 +222,7 @@ export const BlockPlacementGhost: React.FC = () => {
               opacity={0.62}
               roughness={0.3}
             />
+            <Edges threshold={20} color="#ffffff" />
           </mesh>
         </group>
       </group>
