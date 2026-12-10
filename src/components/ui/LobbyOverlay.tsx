@@ -124,7 +124,7 @@ export const LobbyOverlay: React.FC = () => {
             <h1 className="ac-title">스노우타운</h1>
           </div>
           <p className="ac-subtitle">
-            초대형 눈사람 랭킹 도전, 터치로 쌓는 6종 이글루 블록, 눈싸움과 눈 그림까지 함께 즐겨요!
+            친구와 초대형 눈사람 1위에 도전하고, 이글루 짓기·눈싸움·눈 그림까지 함께 즐겨요!
           </p>
         </div>
 

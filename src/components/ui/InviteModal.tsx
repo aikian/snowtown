@@ -21,19 +21,20 @@ interface InviteModalProps {
 }
 
 export const InviteModal: React.FC<InviteModalProps> = ({ open, onClose }) => {
-  const { mode, roomCode, inviteToken, hostName, players, p2pCount, pushToast } = useGame();
+  const { mode, myId, roomCode, inviteToken, hostName, players, p2pCount, pushToast } = useGame();
   const [copied, setCopied] = useState(false);
 
   if (!open) return null;
 
+  const myName = players[myId]?.name || hostName || '친구';
   const baseUrl = `${window.location.origin}${window.location.pathname}`;
   const inviteUrl = inviteToken ? `${baseUrl}?invite=${encodeURIComponent(inviteToken)}` : baseUrl;
   const playerCount = Object.keys(players).length;
 
   const shareText =
     mode === 'local'
-      ? `☃️ [스노우타운] ${hostName || '친구'}님이 같은 와이파이 겨울 마을로 초대했어요! 같이 초대형 눈사람 & 이글루 만들어요!`
-      : `☃️ [스노우타운] ${hostName || '친구'}님이 눈사람 & 이글루 마을로 초대했어요! 링크 누르면 바로 입장돼요!`;
+      ? `☃️ 지금 우리 와이파이에서 스노우타운 같이 하자! ${myName}님이 기다리는 중 👇`
+      : `☃️ 같이 초대형 눈사람 만들래? ${myName}님이 스노우타운으로 초대했어! 링크 누르면 바로 입장 👇`;
 
   const copyInvite = async (customToast?: { title: string; subtitle: string }) => {
     try {
@@ -145,7 +146,7 @@ export const InviteModal: React.FC<InviteModalProps> = ({ open, onClose }) => {
                   </>
                 )}
               </span>
-              <span className="st-ticket-host">초대자 {hostName}</span>
+              <span className="st-ticket-host">초대자 {myName}</span>
             </div>
 
             <div className="ac-ticket-code-row">

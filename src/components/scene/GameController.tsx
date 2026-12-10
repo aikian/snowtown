@@ -806,9 +806,9 @@ export const GameController: React.FC = () => {
         setContextAction(nextAct);
       }
 
-      // Check if standing near any placed snow block so contextual "회수" button appears cleanly at bottom!
+      // Check if standing near any placed snow block so contextual "회수" button appears cleanly above main action!
       let nearBlockId: string | null = null;
-      let bestBlockDist = 2.95;
+      let bestBlockDist = 4.2;
       for (const pb of placedBlocksRef.current) {
         const d = Math.hypot(pb.x - me.x, pb.z - me.z);
         if (d < bestBlockDist) {

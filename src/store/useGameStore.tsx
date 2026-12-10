@@ -1373,7 +1373,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const undoNearestPlacedBlock = useCallback(() => {
     const me = localPlayerRef.current;
     let best: PlacedSnowBlock | null = null;
-    let bestD = 3.4;
+    let bestD = 4.4;
     for (const pb of placedBlocksRef.current) {
       const d = Math.hypot(pb.x - me.x, pb.z - me.z);
       if (d < bestD) {

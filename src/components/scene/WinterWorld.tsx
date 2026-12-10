@@ -1166,9 +1166,9 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
         shadow-camera-right={44}
         shadow-camera-top={44}
         shadow-camera-bottom={-44}
-        shadow-normalBias={0.03}
-        shadow-bias={-0.0002}
-        shadow-radius={2.5}
+        shadow-normalBias={0.055}
+        shadow-bias={-0.0004}
+        shadow-radius={3.0}
       />
       <directionalLight position={rimPos} intensity={solar.rimIntensity} color={solar.rimColor} />
 

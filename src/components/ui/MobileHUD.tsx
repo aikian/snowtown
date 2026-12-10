@@ -368,7 +368,7 @@ export const MobileHUD: React.FC = () => {
         </div>
       </div>
 
-      <ToastBanner />
+      <ToastBanner offsetBelowBar={isHoldingBlock || drawMode} />
 
       {/* Compact Floating Snow Drawing Brush Bar (appears ONLY when drawing on snow!) */}
       {drawMode && (
@@ -428,7 +428,7 @@ export const MobileHUD: React.FC = () => {
                 title="45° 회전"
               >
                 <RotateCw size={12} />
-                <span>{placementUI.rotDeg}°</span>
+                <span>회전 {placementUI.rotDeg}°</span>
               </button>
               <button
                 type="button"

@@ -646,6 +646,11 @@ input:focus-visible {
   width: min(86vw, 320px);
   z-index: 24;
   pointer-events: none;
+  transition: top 180ms var(--ease-out);
+}
+
+.ac-dialogue-wrap.offset-below-bar {
+  top: max(106px, calc(102px + env(safe-area-inset-top)));
 }
 
 .ac-dialogue-box {
