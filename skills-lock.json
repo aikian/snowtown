@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "shader-glsl": {
+      "commit": "e4430a8537dbc7427941ba717a6af4b5e9ca8d32",
+      "computedHash": "13c6d214108493e085d6b8f8d9a02c1c35b6e03b0408fc39e403b8b7629281ca",
+      "skillPath": "skills/shader-glsl/SKILL.md",
+      "source": "iart-ai/webgl-animation-skills",
+      "sourceType": "github"
+    },
+    "threejs-postprocessing": {
+      "commit": "92789c1eda17bbfade4a4274903038dcfe6cbff0",
+      "computedHash": "d0f946ac828dd1cd9d6039e23816d52e17101bbb445abe5590f504f35c5be2da",
+      "skillPath": "skills/threejs-postprocessing/SKILL.md",
+      "source": "full-stack-skills/threejs-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

@@ -151,6 +151,7 @@ function createRoom({ code, hostName, networkMode, ownerIp }) {
       { id: 'blk-init-3', shape: 'arch', x: -7.6, z: -5.9, rotY: 0.7, createdAt: now },
     ],
     props: defaultProps(),
+    drawDots: [],
   };
   rooms.set(code, room);
   return room;
@@ -295,6 +296,7 @@ function serializeSnapshot(room, playerInviteToken, isReconnect = false) {
     iglooGuides: room.iglooGuides,
     snowBlocks: room.snowBlocks,
     props: room.props,
+    drawDots: room.drawDots || [],
   };
 }
 
@@ -684,6 +686,24 @@ io.on('connection', (socket) => {
     if (!room) return;
     room.props.push(prop);
     io.to(currentCode).emit('props:synced', room.props);
+  });
+
+  socket.on('snowdraw:dot', (dot) => {
+    if (!currentCode || !dot) return;
+    const room = rooms.get(currentCode);
+    if (!room) return;
+    if (!room.drawDots) room.drawDots = [];
+    room.drawDots.push(dot);
+    if (room.drawDots.length > 600) room.drawDots.shift();
+    socket.to(currentCode).emit('snowdraw:dot', dot);
+  });
+
+  socket.on('snowdraw:clear', () => {
+    if (!currentCode) return;
+    const room = rooms.get(currentCode);
+    if (!room) return;
+    room.drawDots = [];
+    io.to(currentCode).emit('snowdraw:clear');
   });
 
   socket.on('world:time', ({ timeOfDay }) => {

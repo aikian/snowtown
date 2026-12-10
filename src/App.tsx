@@ -3,6 +3,7 @@ import { GameProvider, useGame } from './store/useGameStore';
 import { GameScene } from './components/scene/GameScene';
 import { LobbyOverlay } from './components/ui/LobbyOverlay';
 import { MobileHUD } from './components/ui/MobileHUD';
+import { InstallAppBanner } from './components/ui/InstallAppBanner';
 
 const SnowPartyApp: React.FC = () => {
   const { joined } = useGame();
@@ -10,6 +11,7 @@ const SnowPartyApp: React.FC = () => {
     <div className="app-shell">
       <GameScene />
       {joined ? <MobileHUD /> : <LobbyOverlay />}
+      <InstallAppBanner />
     </div>
   );
 };

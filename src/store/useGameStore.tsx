@@ -17,6 +17,7 @@ import {
   QueueState,
   RoomSnapshot,
   SnowballState,
+  SnowDrawDot,
   SnowmanState,
   ThrownSnowball,
   TimeOfDay,
@@ -79,6 +80,8 @@ interface GameContextValue {
   contextAction: ContextAction;
   nearbyPlacedBlockId: string | null;
   snowHitFlashUntil: number;
+  drawMode: boolean;
+  drawColor: string;
   toasts: ToastMessage[];
   photoMode: boolean;
   carveModalBallId: string | null;
@@ -106,6 +109,9 @@ interface GameContextValue {
   snowBlocksRef: React.MutableRefObject<GroundSnowBlock[]>;
   propsRef: React.MutableRefObject<WorldPropItem[]>;
   placementRef: React.MutableRefObject<BlockPlacementState>;
+  tapPlaceRef: React.MutableRefObject<{ ndcX: number; ndcY: number; seq: number } | null>;
+  drawDotsRef: React.MutableRefObject<SnowDrawDot[]>;
+  drawStrokeQueueRef: React.MutableRefObject<Array<{ ndcX: number; ndcY: number }>>;
   juiceRef: React.MutableRefObject<CameraJuiceState>;
 
   joinGame: (opts: {
@@ -120,14 +126,20 @@ interface GameContextValue {
   setTimeOfDay: (t: TimeOfDay) => void;
   setContextAction: (a: ContextAction) => void;
   setNearbyPlacedBlockId: (id: string | null) => void;
+  setDrawMode: (v: boolean) => void;
+  setDrawColor: (c: string) => void;
+  addDrawDot: (x: number, z: number, color: string, r?: number) => void;
+  clearSnowDrawing: () => void;
   setPhotoMode: (v: boolean) => void;
   setCarveModalBallId: (id: string | null) => void;
   pushToast: (toast: Omit<ToastMessage, 'id'>) => void;
   triggerPrimaryAction: () => void;
+  placeBlockAtPreview: () => void;
   carveSnowball: (ballId: string, shape: BlockShape) => void;
   rotatePlacement: (deltaDeg: number) => void;
   tiltPlacement: (deltaDeg: number) => void;
   setTiltPreset: (deg: number) => void;
+  cycleTiltQuick: () => void;
   adjustHeightPlacement: (deltaMeters: number) => void;
   adjustReachPlacement: (deltaMeters: number) => void;
   toggleSnapAssist: () => void;
@@ -219,6 +231,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [timeOfDay, setTimeOfDayState] = useState<TimeOfDay>(() => getRealTimeOfDay());
   const [nearbyPlacedBlockId, setNearbyPlacedBlockId] = useState<string | null>(null);
   const [snowHitFlashUntil, setSnowHitFlashUntil] = useState<number>(0);
+  const [drawMode, setDrawMode] = useState<boolean>(false);
+  const [drawColor, setDrawColor] = useState<string>('#8bc2eb');
   const [players, setPlayers] = useState<Record<string, PlayerState>>({});
   const [snowballs, setSnowballs] = useState<SnowballState[]>([]);
   const [snowmen, setSnowmen] = useState<SnowmanState[]>([]);
@@ -277,6 +291,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     reachDist: 1.85,
     snapAssist: true,
     isSnapped: false,
+    pinned: false,
+    pinnedX: 0,
+    pinnedY: BLOCK_UNIT.height / 2,
+    pinnedZ: 0,
+    pinnedRotY: 0,
     selectedShape: 'curved',
     previewX: 0,
     previewY: BLOCK_UNIT.height / 2,
@@ -284,6 +303,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     previewRotY: 0,
     previewTiltX: 0,
   });
+
+  const tapPlaceRef = useRef<{ ndcX: number; ndcY: number; seq: number } | null>(null);
+  const drawDotsRef = useRef<SnowDrawDot[]>([]);
+  const drawStrokeQueueRef = useRef<Array<{ ndcX: number; ndcY: number }>>([]);
 
   const juiceRef = useRef<CameraJuiceState>({
     trauma: 0,
@@ -395,6 +418,36 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (arr.length > 160) arr.shift();
   }, []);
 
+  const addDrawDot = useCallback(
+    (x: number, z: number, color: string, r = 0.24) => {
+      const arr = drawDotsRef.current;
+      const last = arr[arr.length - 1];
+      if (last && (last.x - x) ** 2 + (last.z - z) ** 2 < 0.028) return;
+      const dot: SnowDrawDot = {
+        id: uid('dr'),
+        x,
+        z,
+        color,
+        r,
+        createdAt: Date.now(),
+      };
+      arr.push(dot);
+      if (arr.length > 600) arr.shift();
+      if (isOnline && socketRef.current?.connected) {
+        socketRef.current.emit('snowdraw:dot', dot);
+      }
+    },
+    [isOnline]
+  );
+
+  const clearSnowDrawing = useCallback(() => {
+    drawDotsRef.current = [];
+    sound.playUiTick(480);
+    if (isOnline && socketRef.current?.connected) {
+      socketRef.current.emit('snowdraw:clear');
+    }
+  }, [isOnline]);
+
   const cleanupPeers = useCallback(() => {
     for (const entry of peersRef.current.values()) {
       try {
@@ -491,6 +544,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setSnowBlocks(snap.snowBlocks);
       propsRef.current = snap.props;
       setProps(snap.props);
+      drawDotsRef.current = snap.drawDots || [];
       const idToUse = selfId || myId;
       if (snap.players[idToUse]) {
         localPlayerRef.current = { ...snap.players[idToUse] };
@@ -600,6 +654,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const cleanName = name.trim() || '눈토끼';
 
       if (chosenMode === 'solo') {
+        // 100% local on-device execution — zero server connection or server CPU/RAM usage!
+        if (socketRef.current) {
+          socketRef.current.disconnect();
+          socketRef.current = null;
+        }
+        cleanupPeers();
         setMode('solo');
         const localId = uid('solo');
         setMyId(localId);
@@ -618,12 +678,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const initialProps = getInitialWorldProps();
         propsRef.current = initialProps;
         setProps(initialProps);
+        drawDotsRef.current = [];
         spawnStarterDemo();
         setJoined(true);
         pushToast({
-          speaker: '마을 안내',
-          title: `${cleanName}님, 스노우타운에 어서 오세요!`,
-          subtitle: '눈을 오래 굴리면 초대형 눈사람 · 큰 눈덩이는 4가지 블록으로 조각!',
+          speaker: '로컬 산책 모드',
+          title: `${cleanName}님, 내 기기에서 바로 스노우타운을 열었어요!`,
+          subtitle: '서버 없이 내 기기 자원으로 쾌적하게 눈사람·이글루·눈 그림을 즐겨요.',
           accent: '#3ec495',
         });
         sound.playFanfare(false);
@@ -939,6 +1000,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setProps(nextProps);
       });
 
+      socket.on('snowdraw:dot', (dot: SnowDrawDot) => {
+        drawDotsRef.current.push(dot);
+        if (drawDotsRef.current.length > 600) drawDotsRef.current.shift();
+      });
+
+      socket.on('snowdraw:clear', () => {
+        drawDotsRef.current = [];
+      });
+
       socket.on('snowball:thrown', (tb: ThrownSnowball) => {
         if (thrownRef.current.some((t) => t.id === tb.id)) return;
         thrownRef.current = [...thrownRef.current, tb];
@@ -1164,6 +1234,12 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPlacementUI((prev) => ({ ...prev, tiltDeg: deg }));
   }, []);
 
+  const cycleTiltQuick = useCallback(() => {
+    const curDeg = Math.round((placementRef.current.tiltX * 180) / Math.PI);
+    const nextDeg = curDeg < 15 ? 25 : curDeg < 40 ? 50 : 0;
+    setTiltPreset(nextDeg);
+  }, [setTiltPreset]);
+
   const adjustHeightPlacement = useCallback((deltaMeters: number) => {
     sound.unlock();
     sound.playUiTick(deltaMeters > 0 ? 740 : 520);
@@ -1197,6 +1273,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     placementRef.current.tiltX = 0;
     placementRef.current.heightOffset = 0;
     placementRef.current.reachDist = 1.85;
+    placementRef.current.pinned = false;
     setPlacementUI((prev) => ({ ...prev, rotDeg: 0, tiltDeg: 0, heightOffset: 0, reachDist: 1.85 }));
   }, []);
 
@@ -1220,7 +1297,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       placementRef.current.selectedShape = shape;
       setPlacementUI((prev) => ({ ...prev, selectedShape: shape }));
       if (localPlayerRef.current.carrying?.kind === 'snowblock') {
-        updateLocalCarrying({ kind: 'snowblock', shape });
+        const curCount = localPlayerRef.current.carrying.count ?? 1;
+        updateLocalCarrying({ kind: 'snowblock', shape, count: curCount });
       }
     },
     [updateLocalCarrying]
@@ -1235,10 +1313,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const count = getBlocksFromSnowballRadius(ball.radius);
       const me = localPlayerRef.current;
       placementRef.current.selectedShape = shape;
+      placementRef.current.pinned = false;
       setPlacementUI((prev) => ({ ...prev, selectedShape: shape }));
 
-      const putInHands = !me.carrying;
-      const groundCount = putInHands ? Math.max(0, count - 1) : count;
+      // Block Pouch: put all carved blocks directly into player's hands (up to 20) for rapid continuous building!
+      const canPouch = !me.carrying || me.carrying.kind === 'snowblock';
+      const existingCount = me.carrying?.kind === 'snowblock' ? (me.carrying.count ?? 1) : 0;
+      const spaceInPouch = canPouch ? Math.max(0, 20 - existingCount) : 0;
+      const toPouch = Math.min(count, spaceInPouch);
+      const groundCount = Math.max(0, count - toPouch);
 
       const newBlocks: GroundSnowBlock[] = [];
       for (let i = 0; i < groundCount; i++) {
@@ -1273,17 +1356,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       }
 
-      if (putInHands) {
-        updateLocalCarrying({ kind: 'snowblock', shape });
+      if (toPouch > 0) {
+        updateLocalCarrying({ kind: 'snowblock', shape, count: existingCount + toPouch });
       }
 
       pushToast({
-        speaker: '이글루 DIY',
+        speaker: '블록 주머니',
         title: `${BLOCK_SHAPE_META[shape].name} ${count}개 조각 완료!`,
-        subtitle:
-          count > 1
-            ? `1개는 손에, ${groundCount}개는 친구도 쓰도록 땅에 놓였어요.`
-            : '자석 스냅이나 자유 각도로 깔끔하게 쌓아보세요!',
+        subtitle: '원하는 바닥이나 블록 면을 터치해 바로 연속 설치하세요!',
         accent: '#3ec495',
       });
     },
@@ -1319,7 +1399,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     if (!me.carrying) {
-      updateLocalCarrying({ kind: 'snowblock', shape: best.shape });
+      updateLocalCarrying({ kind: 'snowblock', shape: best.shape, count: 1 });
+    } else if (me.carrying.kind === 'snowblock' && (me.carrying.count ?? 1) < 20) {
+      updateLocalCarrying({
+        kind: 'snowblock',
+        shape: me.carrying.shape,
+        count: (me.carrying.count ?? 1) + 1,
+      });
     } else {
       const groundBlk: GroundSnowBlock = {
         id: uid('blk'),
@@ -1336,8 +1422,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
     pushToast({
-      speaker: '이글루 DIY',
-      title: '눈 블록을 다시 회수했어요.',
+      speaker: '블록 주머니',
+      title: '눈 블록을 주머니로 회수했어요.',
       accent: '#4db8e8',
     });
   }, [isOnline, pushToast, setPlacedBlocksSynced, setSnowBlocksSynced, updateLocalCarrying]);
@@ -1404,6 +1490,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } else {
         setSnowBlocksSynced((prev) => [...prev, blk]);
       }
+      const curCount = me.carrying.count ?? 1;
+      if (curCount > 1) {
+        updateLocalCarrying({ kind: 'snowblock', shape: me.carrying.shape, count: curCount - 1 });
+        sound.playDrop();
+        return;
+      }
+      placementRef.current.pinned = false;
     } else if (me.carrying.kind === 'prop') {
       const prop: WorldPropItem = {
         id: uid('prop'),
@@ -1482,6 +1575,58 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     },
     [isOnline, setPlayersSynced]
   );
+
+  const placeBlockAtPreview = useCallback(() => {
+    sound.unlock();
+    const me = localPlayerRef.current;
+    if (me.carrying?.kind !== 'snowblock') return;
+    const p = placementRef.current;
+    const newBlock: PlacedSnowBlock = {
+      id: uid('pb'),
+      shape: me.carrying.shape,
+      x: p.previewX,
+      y: p.previewY,
+      z: p.previewZ,
+      rotY: p.previewRotY,
+      tiltX: p.previewTiltX,
+      builderName: me.name,
+      createdAt: Date.now(),
+    };
+    hapticTap(20);
+    emitSnowVfx(p.previewX, p.previewY, p.previewZ, 'place');
+    juiceRef.current.trauma = Math.min(1, juiceRef.current.trauma + 0.11);
+    juiceRef.current.squashY = 0.86;
+
+    const remaining = (me.carrying.count ?? 1) - 1;
+    const nextCarry: CarryItem | null =
+      remaining > 0 ? { kind: 'snowblock', shape: me.carrying.shape, count: remaining } : null;
+
+    if (remaining <= 0) {
+      p.pinned = false;
+    } else if (p.pinned) {
+      // Automatically lift pinned preview neatly on top so continuous stacking is 1-tap effortless!
+      p.pinnedY = p.previewY + BLOCK_UNIT.height;
+    }
+
+    if (isOnline && socketRef.current?.connected) {
+      socketRef.current.emit('placedBlock:add', newBlock);
+      updateLocalCarrying(nextCarry);
+    } else {
+      setPlacedBlocksSynced((prev) => {
+        const next = [...prev, newBlock];
+        sound.playBlockPlace(next.length);
+        if (next.length % 10 === 0) {
+          pushToast({
+            speaker: '이글루 DIY',
+            title: `눈 블록 ${next.length}개 쌓기 달성!`,
+            accent: '#3ec495',
+          });
+        }
+        return next;
+      });
+      updateLocalCarrying(nextCarry);
+    }
+  }, [isOnline, pushToast, setPlacedBlocksSynced, updateLocalCarrying]);
 
   const triggerPrimaryAction = useCallback(() => {
     sound.unlock();
@@ -1574,41 +1719,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       case 'place_free_block': {
-        if (me.carrying?.kind !== 'snowblock') return;
-        const p = placementRef.current;
-        const newBlock: PlacedSnowBlock = {
-          id: uid('pb'),
-          shape: me.carrying.shape,
-          x: p.previewX,
-          y: p.previewY,
-          z: p.previewZ,
-          rotY: p.previewRotY,
-          tiltX: p.previewTiltX,
-          builderName: me.name,
-          createdAt: Date.now(),
-        };
-        hapticTap(20);
-        emitSnowVfx(p.previewX, p.previewY, p.previewZ, 'place');
-        juiceRef.current.trauma = Math.min(1, juiceRef.current.trauma + 0.11);
-        juiceRef.current.squashY = 0.86;
-        if (isOnline && socketRef.current?.connected) {
-          socketRef.current.emit('placedBlock:add', newBlock);
-          updateLocalCarrying(null);
-        } else {
-          setPlacedBlocksSynced((prev) => {
-            const next = [...prev, newBlock];
-            sound.playBlockPlace(next.length);
-            if (next.length % 10 === 0) {
-              pushToast({
-                speaker: '이글루 DIY',
-                title: `눈 블록 ${next.length}개 쌓기 달성!`,
-                accent: '#3ec495',
-              });
-            }
-            return next;
-          });
-          updateLocalCarrying(null);
-        }
+        placeBlockAtPreview();
         break;
       }
 
@@ -1625,7 +1736,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         placementRef.current.selectedShape = blk.shape;
         setPlacementUI((prev) => ({ ...prev, selectedShape: blk.shape }));
-        updateLocalCarrying({ kind: 'snowblock', shape: blk.shape });
+        const prevCount = me.carrying?.kind === 'snowblock' ? (me.carrying.count ?? 1) : 0;
+        updateLocalCarrying({ kind: 'snowblock', shape: blk.shape, count: Math.min(20, prevCount + 1) });
         break;
       }
 
@@ -1745,6 +1857,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [
     dropCarrying,
     isOnline,
+    placeBlockAtPreview,
     pushToast,
     setPlacedBlocksSynced,
     setPropsSynced,
@@ -1782,6 +1895,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         contextAction,
         nearbyPlacedBlockId,
         snowHitFlashUntil,
+        drawMode,
+        drawColor,
         toasts,
         photoMode,
         carveModalBallId,
@@ -1801,6 +1916,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         snowBlocksRef,
         propsRef,
         placementRef,
+        tapPlaceRef,
+        drawDotsRef,
+        drawStrokeQueueRef,
         juiceRef,
         joinGame,
         cancelQueue,
@@ -1808,14 +1926,20 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setTimeOfDay,
         setContextAction,
         setNearbyPlacedBlockId,
+        setDrawMode,
+        setDrawColor,
+        addDrawDot,
+        clearSnowDrawing,
         setPhotoMode,
         setCarveModalBallId,
         pushToast,
         triggerPrimaryAction,
+        placeBlockAtPreview,
         carveSnowball,
         rotatePlacement,
         tiltPlacement,
         setTiltPreset,
+        cycleTiltQuick,
         adjustHeightPlacement,
         adjustReachPlacement,
         toggleSnapAssist,

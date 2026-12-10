@@ -1,11 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { TimeOfDay } from '../../types/game';
+import { TimeOfDay, SnowmanState } from '../../types/game';
+import { useGame } from '../../store/useGameStore';
 import {
   CAMPFIRE_POS,
-  COTTAGES,
-  CottageLandmark,
   FENCES,
   FROZEN_POND,
   HIGHWAY_BILLBOARDS,
@@ -19,7 +18,6 @@ import {
   STONE_STONES,
   TREES,
   WINTER_BUSHES,
-  WOOD_BRIDGE,
 } from '../../utils/worldData';
 import { getProceduralTextures } from '../../utils/proceduralTextures';
 
@@ -517,282 +515,6 @@ const FallingSnow: React.FC = () => {
   );
 };
 
-// Upgraded Cozy Animal Crossing Storybook Cottage — crisp zero-z-fighting glass, striped awning, brass lantern & rising smoke!
-const StorybookCottage: React.FC<{ cottage: CottageLandmark; lampGlow: number }> = ({
-  cottage,
-  lampGlow,
-}) => {
-  const textures = useMemo(() => getProceduralTextures(), []);
-  const smoke1 = useRef<THREE.Mesh>(null);
-  const smoke2 = useRef<THREE.Mesh>(null);
-  const smoke3 = useRef<THREE.Mesh>(null);
-
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime + cottage.x;
-    [smoke1, smoke2, smoke3].forEach((ref, idx) => {
-      if (!ref.current) return;
-      const cycle = (t * 0.38 + idx * 0.33) % 1;
-      ref.current.position.set(
-        1.15 + Math.sin(t + idx) * 0.2 * cycle,
-        4.55 + cycle * 2.3,
-        -0.55 + Math.cos(t * 0.8 + idx) * 0.14 * cycle
-      );
-      const sc = 0.24 + cycle * 0.48;
-      ref.current.scale.setScalar(sc);
-      (ref.current.material as THREE.MeshBasicMaterial).opacity = (1 - cycle) * 0.42;
-    });
-  });
-
-  const isGlowing = lampGlow > 0.25;
-  const windowColor = isGlowing ? '#ffe6a3' : '#9ed4f7';
-  const windowEmissive = isGlowing ? '#ffa940' : '#4fa3dc';
-
-  return (
-    <group position={[cottage.x, 0, cottage.z]} rotation={[0, cottage.rotY, 0]}>
-      {/* Cozy foundation stone step */}
-      <mesh position={[0, 0.2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[4.45, 0.4, 3.85]} />
-        <meshStandardMaterial color="#b7afa4" roughness={0.92} />
-      </mesh>
-      {/* Warm cream cottage walls */}
-      <mesh position={[0, 1.48, 0]} castShadow receiveShadow>
-        <boxGeometry args={[4.05, 2.25, 3.45]} />
-        <meshStandardMaterial color={cottage.wallColor} roughness={0.84} />
-      </mesh>
-      {/* Timber corner posts */}
-      {[
-        [-2.02, -1.72],
-        [2.02, -1.72],
-        [-2.02, 1.72],
-        [2.02, 1.72],
-      ].map(([cx, cz], i) => (
-        <mesh key={i} position={[cx, 1.48, cz]} castShadow>
-          <boxGeometry args={[0.19, 2.26, 0.19]} />
-          <meshStandardMaterial map={textures.woodAlbedo} color="#8f5f3c" roughness={0.9} />
-        </mesh>
-      ))}
-      {/* Pitched storybook roof */}
-      <mesh position={[0, 3.3, 0]} rotation={[0, Math.PI / 4, 0]} castShadow receiveShadow>
-        <coneGeometry args={[3.48, 2.1, 4]} />
-        <meshStandardMaterial color={cottage.roofColor} roughness={0.76} />
-      </mesh>
-      {/* Thick rounded white snow cap blanket on roof */}
-      <mesh position={[0, 3.52, 0]} rotation={[0, Math.PI / 4, 0]}>
-        <coneGeometry args={[3.18, 1.74, 4]} />
-        <meshStandardMaterial color="#fafdff" roughness={0.82} />
-      </mesh>
-      {/* Brick Chimney with snow cap */}
-      <mesh position={[1.15, 3.9, -0.55]} castShadow>
-        <boxGeometry args={[0.58, 1.2, 0.58]} />
-        <meshStandardMaterial color="#bf6c5a" roughness={0.88} />
-      </mesh>
-      <mesh position={[1.15, 4.52, -0.55]}>
-        <boxGeometry args={[0.7, 0.15, 0.7]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.84} />
-      </mesh>
-      {/* Rising cozy chimney smoke puffs */}
-      <mesh ref={smoke1}>
-        <sphereGeometry args={[1, 8, 8]} />
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.35} />
-      </mesh>
-      <mesh ref={smoke2}>
-        <sphereGeometry args={[1, 8, 8]} />
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.35} />
-      </mesh>
-      <mesh ref={smoke3}>
-        <sphereGeometry args={[1, 8, 8]} />
-        <meshBasicMaterial color="#ffffff" transparent opacity={0.35} />
-      </mesh>
-
-      {/* Cute arched front door with brass handle & holiday wreath */}
-      <mesh position={[0, 1.12, 1.76]} castShadow>
-        <boxGeometry args={[0.94, 1.5, 0.12]} />
-        <meshStandardMaterial color={cottage.doorColor} roughness={0.78} />
-      </mesh>
-      <mesh position={[0, 1.87, 1.76]} rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.47, 0.47, 0.12, 14]} />
-        <meshStandardMaterial color={cottage.doorColor} roughness={0.78} />
-      </mesh>
-      {/* Brass doorknob */}
-      <mesh position={[0.31, 1.06, 1.85]}>
-        <sphereGeometry args={[0.048, 8, 8]} />
-        <meshStandardMaterial color="#f5ca4c" roughness={0.32} metalness={0.55} />
-      </mesh>
-      {/* Evergreen holiday wreath on door */}
-      <mesh position={[0, 1.52, 1.86]}>
-        <torusGeometry args={[0.21, 0.062, 8, 16]} />
-        <meshStandardMaterial color="#348455" roughness={0.84} />
-      </mesh>
-      <mesh position={[0, 1.31, 1.89]}>
-        <sphereGeometry args={[0.065, 8, 8]} />
-        <meshStandardMaterial color="#e64e4e" roughness={0.5} />
-      </mesh>
-
-      {/* Cute striped doorway awning + snow puff */}
-      <mesh position={[0, 2.28, 2.02]} rotation={[0.38, 0, 0]} castShadow>
-        <boxGeometry args={[1.38, 0.1, 0.65]} />
-        <meshStandardMaterial color={cottage.roofColor} roughness={0.78} />
-      </mesh>
-      <mesh position={[0, 2.34, 2.0]} rotation={[0.38, 0, 0]}>
-        <boxGeometry args={[1.32, 0.07, 0.56]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.84} />
-      </mesh>
-
-      {/* Warm hanging brass porch lantern */}
-      <group position={[0.62, 1.92, 1.94]}>
-        <mesh>
-          <cylinderGeometry args={[0.09, 0.075, 0.2, 6]} />
-          <meshStandardMaterial
-            color={isGlowing ? '#fff3be' : '#f0f5fa'}
-            emissive="#ffae42"
-            emissiveIntensity={lampGlow * 2.2}
-          />
-        </mesh>
-        <mesh position={[0, 0.12, 0]}>
-          <coneGeometry args={[0.13, 0.1, 6]} />
-          <meshStandardMaterial color="#49423d" roughness={0.65} />
-        </mesh>
-      </group>
-
-      {/* Front wooden porch step */}
-      <mesh position={[0, 0.16, 2.2]} receiveShadow>
-        <boxGeometry args={[1.5, 0.25, 0.74]} />
-        <meshStandardMaterial map={textures.woodAlbedo} color="#b78355" roughness={0.88} />
-      </mesh>
-
-      {/* Crisp Zero-Z-Fighting Mullioned Cottage Windows (glass & mullions clearly proud!) */}
-      {[-1.24, 1.24].map((wx, i) => (
-        <group key={i} position={[wx, 1.5, 1.76]}>
-          {/* Outer wooden window casing */}
-          <mesh>
-            <boxGeometry args={[0.88, 0.88, 0.08]} />
-            <meshStandardMaterial color="#875838" roughness={0.85} />
-          </mesh>
-          {/* Bright sky-blue / warm amber glass block cleanly proud of casing */}
-          <mesh position={[0, 0, 0.045]}>
-            <boxGeometry args={[0.7, 0.7, 0.04]} />
-            <meshStandardMaterial
-              color={windowColor}
-              emissive={windowEmissive}
-              emissiveIntensity={isGlowing ? lampGlow * 1.7 : 0.28}
-              roughness={0.18}
-              metalness={0.08}
-            />
-          </mesh>
-          {/* Crisp white window crossbars sitting cleanly in front of glass */}
-          <mesh position={[0, 0, 0.078]}>
-            <boxGeometry args={[0.72, 0.065, 0.028]} />
-            <meshStandardMaterial color="#fffef8" roughness={0.75} />
-          </mesh>
-          <mesh position={[0, 0, 0.078]}>
-            <boxGeometry args={[0.065, 0.72, 0.028]} />
-            <meshStandardMaterial color="#fffef8" roughness={0.75} />
-          </mesh>
-          {/* Wooden flowerbox sill topped with snow */}
-          <mesh position={[0, -0.46, 0.09]} castShadow>
-            <boxGeometry args={[0.92, 0.12, 0.18]} />
-            <meshStandardMaterial color="#8f5f3c" roughness={0.88} />
-          </mesh>
-          <mesh position={[0, -0.39, 0.1]}>
-            <boxGeometry args={[0.88, 0.07, 0.16]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.85} />
-          </mesh>
-        </group>
-      ))}
-      {lampGlow > 0.2 && (
-        <pointLight
-          position={[0, 1.85, 3.0]}
-          color="#ffbe6b"
-          intensity={lampGlow * 2.6}
-          distance={11}
-          decay={2}
-        />
-      )}
-    </group>
-  );
-};
-
-// Charming Wooden Arch Bridge over an organic rounded frozen brook
-const CozyWoodenBridge: React.FC = () => {
-  const textures = useMemo(() => getProceduralTextures(), []);
-  const planks = useMemo(() => Array.from({ length: 9 }, (_, i) => (i - 4) * 0.56), []);
-  const brookGeo = useMemo(() => {
-    const s = new THREE.Shape();
-    const w = 1.45;
-    const h = 4.6;
-    s.absarc(0, h, w, 0, Math.PI, false);
-    s.absarc(0, -h, w, Math.PI, Math.PI * 2, false);
-    s.closePath();
-    const g = new THREE.ShapeGeometry(s, 20);
-    g.rotateX(-Math.PI / 2);
-    g.computeVertexNormals();
-    return g;
-  }, []);
-  const brookRimGeo = useMemo(() => {
-    const s = new THREE.Shape();
-    const w = 1.88;
-    const h = 4.88;
-    s.absarc(0, h, w, 0, Math.PI, false);
-    s.absarc(0, -h, w, Math.PI, Math.PI * 2, false);
-    s.closePath();
-    const g = new THREE.ShapeGeometry(s, 20);
-    g.rotateX(-Math.PI / 2);
-    g.computeVertexNormals();
-    return g;
-  }, []);
-
-  return (
-    <group position={[WOOD_BRIDGE.x, 0, WOOD_BRIDGE.z]} rotation={[0, WOOD_BRIDGE.rotY, 0]}>
-      <mesh geometry={brookRimGeo} position={[0, 0.014, 0]} receiveShadow>
-        <meshStandardMaterial color="#e8f5fd" roughness={0.88} />
-      </mesh>
-      <mesh geometry={brookGeo} position={[0, 0.028, 0]} receiveShadow>
-        <meshPhysicalMaterial
-          color="#9fdbfa"
-          roughness={0.18}
-          metalness={0.04}
-          clearcoat={0.7}
-          clearcoatRoughness={0.14}
-        />
-      </mesh>
-      {planks.map((px, idx) => {
-        const arch = Math.cos((px / 2.6) * (Math.PI / 2)) * 0.38;
-        return (
-          <mesh key={idx} position={[px, 0.1 + arch, 0]} castShadow receiveShadow>
-            <boxGeometry args={[0.48, 0.14, WOOD_BRIDGE.width]} />
-            <meshStandardMaterial map={textures.woodAlbedo} color="#c58f5f" roughness={0.88} />
-          </mesh>
-        );
-      })}
-      {[-2.1, -0.7, 0.7, 2.1].map((px, i) => {
-        const arch = Math.cos((px / 2.6) * (Math.PI / 2)) * 0.38;
-        return (
-          <React.Fragment key={i}>
-            {[-1.32, 1.32].map((pz, j) => (
-              <group key={j} position={[px, 0.52 + arch, pz]}>
-                <mesh castShadow>
-                  <cylinderGeometry args={[0.09, 0.1, 0.85, 8]} />
-                  <meshStandardMaterial color="#8c5b37" roughness={0.9} />
-                </mesh>
-                <mesh position={[0, 0.45, 0]}>
-                  <sphereGeometry args={[0.115, 8, 8]} />
-                  <meshStandardMaterial color="#ffffff" roughness={0.85} />
-                </mesh>
-              </group>
-            ))}
-          </React.Fragment>
-        );
-      })}
-      {[-1.32, 1.32].map((pz, i) => (
-        <mesh key={i} position={[0, 1.02, pz]} castShadow>
-          <boxGeometry args={[4.5, 0.1, 0.1]} />
-          <meshStandardMaterial color="#9c6943" roughness={0.88} />
-        </mesh>
-      ))}
-    </group>
-  );
-};
-
 const CozyCampfire: React.FC<{ lampGlow: number }> = ({ lampGlow }) => {
   const flame1Ref = useRef<THREE.Mesh>(null);
   const flame2Ref = useRef<THREE.Mesh>(null);
@@ -1067,16 +789,33 @@ const CozyLampPost: React.FC<{ x: number; z: number; lampGlow: number }> = ({ x,
   );
 };
 
-// Giant Highway-Style LED Billboard (monopole tower, catwalk, overhanging floodlights & high-res ad banner)
-const HighwayBillboard: React.FC<{ spec: HighwayBillboardSpec; lampGlow: number }> = ({
-  spec,
-  lampGlow,
-}) => {
+function getSnowmanHeightM(sm: SnowmanState): number {
+  const scale = Math.max(0.35, sm.meltScale ?? 1);
+  const bottomR = (sm.tiers[0]?.radius ?? 0.8) * scale;
+  const topR = (sm.tiers[1]?.radius ?? 0.6) * scale;
+  return bottomR * 1.72 + topR * 1.72;
+}
+
+// Giant Highway-Style LED Billboard (supports both live Snowman TOP 5 Scoreboard & customizable AD banners!)
+const HighwayBillboard: React.FC<{
+  spec: HighwayBillboardSpec;
+  lampGlow: number;
+  snowmen: SnowmanState[];
+}> = ({ spec, lampGlow, snowmen }) => {
   const adTexture = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 1024;
     canvas.height = 512;
-    const ctx = canvas.getContext('2d')!;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }, []);
+
+  useEffect(() => {
+    const canvas = adTexture.image as HTMLCanvasElement;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
     // Rich diagonal gradient backdrop
     const grad = ctx.createLinearGradient(0, 0, 1024, 512);
@@ -1085,16 +824,107 @@ const HighwayBillboard: React.FC<{ spec: HighwayBillboardSpec; lampGlow: number 
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 1024, 512);
 
-    // Decorative glowing bokeh circles & modern graphic stripes
+    // Subtle LED scanlines / bokeh accents
     ctx.save();
-    ctx.globalAlpha = 0.14;
+    ctx.globalAlpha = 0.13;
     ctx.fillStyle = spec.accent;
     ctx.beginPath();
-    ctx.arc(880, 110, 185, 0, Math.PI * 2);
+    ctx.arc(900, 95, 175, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(130, 440, 150, 0, Math.PI * 2);
+    ctx.arc(110, 450, 145, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+
+    // Crisp outer LED frame
+    ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(18, 18, 988, 476);
+
+    if (spec.kind === 'leaderboard') {
+      // LIVE 3D LED SNOWMAN TOP 5 SCOREBOARD!
+      const ranked = [...snowmen]
+        .map((sm) => ({
+          id: sm.id,
+          name: sm.creatorName,
+          heightM: getSnowmanHeightM(sm),
+          stars: '★'.repeat(sm.rating),
+        }))
+        .sort((a, b) => b.heightM - a.heightM)
+        .slice(0, 5);
+
+      // Header bar
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.beginPath();
+      ctx.roundRect(42, 34, 940, 82, 22);
+      ctx.fill();
+
+      // LIVE pill badge
+      ctx.fillStyle = '#ff5c5c';
+      ctx.beginPath();
+      ctx.roundRect(62, 54, 114, 42, 21);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 24px "Jua", "Noto Sans KR", sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('● LIVE', 79, 76);
+
+      // Title
+      ctx.fillStyle = '#ffe173';
+      ctx.font = 'bold 46px "Jua", "Noto Sans KR", sans-serif';
+      ctx.fillText('실시간 눈사람 크기 TOP 5', 196, 77);
+
+      // 5 Scoreboard Rows
+      const medalColors = ['#ffd447', '#cfd9e3', '#e09a64', '#5c7aa3', '#5c7aa3'];
+      for (let i = 0; i < 5; i++) {
+        const y = 136 + i * 68;
+        const row = ranked[i];
+
+        ctx.fillStyle = row ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.05)';
+        ctx.beginPath();
+        ctx.roundRect(44, y, 936, 56, 16);
+        ctx.fill();
+
+        // Rank Circle
+        ctx.fillStyle = medalColors[i];
+        ctx.beginPath();
+        ctx.arc(84, y + 28, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = i < 3 ? '#1a2436' : '#ffffff';
+        ctx.font = 'bold 26px "Jua", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(i + 1), 84, y + 29);
+
+        // Name
+        ctx.textAlign = 'left';
+        ctx.fillStyle = row ? '#ffffff' : 'rgba(255, 255, 255, 0.36)';
+        ctx.font = row ? 'bold 34px "Jua", "Noto Sans KR", sans-serif' : '28px "Jua", "Noto Sans KR", sans-serif';
+        ctx.fillText(row ? row.name : '눈을 굴려 랭킹에 도전해보세요!', 126, y + 29);
+
+        // Stars + Height (right-aligned)
+        ctx.textAlign = 'right';
+        if (row) {
+          ctx.fillStyle = '#ffe173';
+          ctx.font = 'bold 28px "Jua", sans-serif';
+          ctx.fillText(row.stars, 780, y + 29);
+
+          ctx.fillStyle = '#6cf0c8';
+          ctx.font = 'bold 38px "Jua", monospace';
+          ctx.fillText(`${row.heightM.toFixed(2)}m`, 956, y + 29);
+        } else {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+          ctx.font = 'bold 30px "Jua", monospace';
+          ctx.fillText('—', 956, y + 29);
+        }
+        ctx.textAlign = 'left';
+      }
+
+      adTexture.needsUpdate = true;
+      return;
+    }
+
+    // STANDARD HIGHWAY AD BANNER
+    ctx.save();
     ctx.fillStyle = '#ffffff';
     ctx.globalAlpha = 0.08;
     ctx.beginPath();
@@ -1106,12 +936,6 @@ const HighwayBillboard: React.FC<{ spec: HighwayBillboardSpec; lampGlow: number 
     ctx.fill();
     ctx.restore();
 
-    // Crisp inner border frame
-    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(20, 20, 984, 472);
-
-    // Top-left accent badge pill
     ctx.font = 'bold 28px "Jua", "Noto Sans KR", sans-serif';
     const badgeW = Math.max(220, ctx.measureText(spec.badge).width + 54);
     ctx.fillStyle = spec.accent;
@@ -1122,17 +946,14 @@ const HighwayBillboard: React.FC<{ spec: HighwayBillboardSpec; lampGlow: number 
     ctx.textBaseline = 'middle';
     ctx.fillText(spec.badge, 83, 80);
 
-    // Big bold Korean highway headline
     ctx.fillStyle = spec.textColor;
     ctx.font = 'bold 84px "Jua", "Noto Sans KR", sans-serif';
     ctx.fillText(spec.headline, 56, 204);
 
-    // Clear subline copy
     ctx.fillStyle = 'rgba(255,255,255,0.9)';
     ctx.font = '600 36px "Jua", "Noto Sans KR", sans-serif';
     ctx.fillText(spec.subline, 56, 294);
 
-    // Bottom highlighted CTA bar
     ctx.font = 'bold 34px "Jua", "Noto Sans KR", sans-serif';
     const ctaW = Math.max(300, ctx.measureText(spec.cta).width + 64);
     ctx.fillStyle = 'rgba(255,255,255,0.16)';
@@ -1145,28 +966,22 @@ const HighwayBillboard: React.FC<{ spec: HighwayBillboardSpec; lampGlow: number 
     ctx.fillStyle = spec.accent;
     ctx.fillText(spec.cta, 88, 406);
 
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
-    tex.needsUpdate = true;
+    adTexture.needsUpdate = true;
 
-    // Optional drop-in custom image banner support
     if (spec.imageUrl) {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
         ctx.drawImage(img, 0, 0, 1024, 512);
-        tex.needsUpdate = true;
+        adTexture.needsUpdate = true;
       };
       img.src = spec.imageUrl;
     }
-
-    return tex;
-  }, [spec]);
+  }, [adTexture, snowmen, spec]);
 
   useEffect(() => () => adTexture.dispose(), [adTexture]);
 
-  const screenEmissive = 0.28 + lampGlow * 0.72;
+  const screenEmissive = 0.34 + lampGlow * 0.68;
 
   return (
     <group position={[spec.x, 0, spec.z]} rotation={[0, spec.rotY, 0]}>
@@ -1303,6 +1118,7 @@ const DistantMountains: React.FC<{ hillColor: string; peakColor: string }> = ({
 };
 
 export const WinterWorld: React.FC<WinterWorldProps> = () => {
+  const { snowmen } = useGame();
   const textures = useMemo(() => getProceduralTextures(), []);
   const [solar, setSolar] = useState<SolarKeyframe>(() => evaluateRealWorldSolarState());
 
@@ -1428,53 +1244,13 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
         </group>
       ))}
 
-      {/* Charming Wooden Arch Bridge */}
-      <CozyWoodenBridge />
-
-      {/* 3 Upgraded Storybook Animal Crossing Cottages */}
-      {COTTAGES.map((c) => (
-        <StorybookCottage key={c.id} cottage={c} lampGlow={solar.lampGlow} />
-      ))}
-
-      {/* 4 Giant Highway-Style LED Billboards */}
+      {/* 1 Live Snowman TOP 5 LED Scoreboard + 3 Giant Highway-Style LED Ad Billboards */}
       {HIGHWAY_BILLBOARDS.map((bb) => (
-        <HighwayBillboard key={bb.id} spec={bb} lampGlow={solar.lampGlow} />
+        <HighwayBillboard key={bb.id} spec={bb} lampGlow={solar.lampGlow} snowmen={snowmen} />
       ))}
 
       {/* Central Campfire Plaza */}
       <CozyCampfire lampGlow={solar.lampGlow} />
-
-      {/* Nook-Style Village Bulletin Board with Pinned Notes */}
-      <group position={[-4.2, 0, -3.4]} rotation={[0, 0.62, 0]}>
-        <mesh position={[-0.62, 0.9, 0]} castShadow>
-          <cylinderGeometry args={[0.075, 0.085, 1.8, 8]} />
-          <meshStandardMaterial color="#875938" roughness={0.9} />
-        </mesh>
-        <mesh position={[0.62, 0.9, 0]} castShadow>
-          <cylinderGeometry args={[0.075, 0.085, 1.8, 8]} />
-          <meshStandardMaterial color="#875938" roughness={0.9} />
-        </mesh>
-        <mesh position={[0, 1.25, 0]} castShadow>
-          <boxGeometry args={[1.45, 0.88, 0.12]} />
-          <meshStandardMaterial color="#c99567" roughness={0.85} />
-        </mesh>
-        <mesh position={[-0.34, 1.32, 0.075]} rotation={[0, 0, 0.06]}>
-          <planeGeometry args={[0.38, 0.42]} />
-          <meshBasicMaterial color="#fffbe6" />
-        </mesh>
-        <mesh position={[0.26, 1.22, 0.075]} rotation={[0, 0, -0.08]}>
-          <planeGeometry args={[0.36, 0.36]} />
-          <meshBasicMaterial color="#dff7ec" />
-        </mesh>
-        <mesh position={[0, 1.82, 0]} rotation={[0, Math.PI / 4, 0]}>
-          <coneGeometry args={[1.15, 0.46, 4]} />
-          <meshStandardMaterial color="#5c9f7e" roughness={0.85} />
-        </mesh>
-        <mesh position={[0, 1.9, 0]} rotation={[0, Math.PI / 4, 0]}>
-          <coneGeometry args={[1.02, 0.34, 4]} />
-          <meshStandardMaterial color="#ffffff" roughness={0.85} />
-        </mesh>
-      </group>
 
       {/* Split-Rail Wooden Fences */}
       {FENCES.map((f, idx) => (

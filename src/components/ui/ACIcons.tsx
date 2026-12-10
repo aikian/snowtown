@@ -1,17 +1,23 @@
 import React from 'react';
 import { BlockShape, ContextActionType } from '../../types/game';
 
+// Crisp original 6-point Glacier Snow-Crystal Emblem for SnowTown
 export const LeafEmblem: React.FC<{ size?: number }> = ({ size = 20 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <path
-      d="M19.5 4.5C13 4.5 6.5 8 5.2 15.5C4.9 17.2 6.2 18.8 8 18.8C14.8 18.8 19.5 13.8 19.5 4.5Z"
-      fill="#48c78e"
-      stroke="#2f8f66"
-      strokeWidth="1.8"
+      d="M12 2.5V21.5M3.8 7.25L20.2 16.75M20.2 7.25L3.8 16.75"
+      stroke="#25a9e0"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+    />
+    <path
+      d="M9.5 4.8L12 7.2L14.5 4.8M9.5 19.2L12 16.8L14.5 19.2M5.2 10.6L8.2 9.8L7.4 6.8M18.8 13.4L15.8 14.2L16.6 17.2M18.8 10.6L15.8 9.8L16.6 6.8M5.2 13.4L8.2 14.2L7.4 17.2"
+      stroke="#24c49c"
+      strokeWidth="1.6"
+      strokeLinecap="round"
       strokeLinejoin="round"
     />
-    <path d="M5 19L12.5 11.5" stroke="#2f8f66" strokeWidth="1.8" strokeLinecap="round" />
-    <circle cx="15.4" cy="9.2" r="1.4" fill="#fffdf4" />
+    <circle cx="12" cy="12" r="2.3" fill="#ffffff" stroke="#25a9e0" strokeWidth="1.6" />
   </svg>
 );
 

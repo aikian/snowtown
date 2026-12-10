@@ -44,6 +44,10 @@ export const GameController: React.FC = () => {
     propsRef,
     thrownRef,
     placementRef,
+    tapPlaceRef,
+    drawMode,
+    drawColor,
+    drawStrokeQueueRef,
     juiceRef,
     setContextAction,
     setNearbyPlacedBlockId,
@@ -52,7 +56,9 @@ export const GameController: React.FC = () => {
     reportSnowballHit,
     syncMeltStep,
     addSnowTrail,
+    addDrawDot,
     triggerPrimaryAction,
+    placeBlockAtPreview,
     triggerJump,
     rotatePlacement,
     tiltPlacement,
@@ -71,6 +77,24 @@ export const GameController: React.FC = () => {
   const lastMeltRef = useRef(0);
   const lastStepVfxRef = useRef(0);
   const reducedMotionRef = useRef(false);
+  const lastTapSeqRef = useRef(0);
+  const raycasterRef = useRef(new THREE.Raycaster());
+  const groundPlaneRef = useRef(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
+  const tempVec2Ref = useRef(new THREE.Vector2());
+  const tempHitRef = useRef(new THREE.Vector3());
+  const tempLocalRayRef = useRef(new THREE.Ray());
+  const tempMat4Ref = useRef(new THREE.Matrix4());
+  const tempInvMat4Ref = useRef(new THREE.Matrix4());
+  const tempQuatRef = useRef(new THREE.Quaternion());
+  const tempEulerRef = useRef(new THREE.Euler());
+  const tempScaleRef = useRef(new THREE.Vector3(1, 1, 1));
+  const tempPosRef = useRef(new THREE.Vector3());
+  const tempBoxRef = useRef(
+    new THREE.Box3(
+      new THREE.Vector3(-BLOCK_UNIT.width * 0.5, -BLOCK_UNIT.height * 0.5, -BLOCK_UNIT.depth * 0.5),
+      new THREE.Vector3(BLOCK_UNIT.width * 0.5, BLOCK_UNIT.height * 0.5, BLOCK_UNIT.depth * 0.5)
+    )
+  );
 
   useEffect(() => {
     reducedMotionRef.current =
@@ -498,87 +522,230 @@ export const GameController: React.FC = () => {
       }
     }
 
-    // 5. PRECISION + FREEFORM Snow Block Magnetic Snapping Solver!
+    // 4b. Finger Snow Floor Drawing Raycast (when Draw Mode is active!)
+    if (drawMode && drawStrokeQueueRef.current.length > 0) {
+      const queue = drawStrokeQueueRef.current.splice(0, drawStrokeQueueRef.current.length);
+      const rc = raycasterRef.current;
+      const hitPt = tempHitRef.current;
+      for (const pt of queue) {
+        tempVec2Ref.current.set(pt.ndcX, pt.ndcY);
+        rc.setFromCamera(tempVec2Ref.current, camera);
+        if (rc.ray.intersectPlane(groundPlaneRef.current, hitPt)) {
+          if (Math.hypot(hitPt.x, hitPt.z) < ISLAND_RADIUS - 1.5) {
+            addDrawDot(hitPt.x, hitPt.z, drawColor, 0.25);
+            if (Math.random() < 0.25) {
+              emitSnowVfx(hitPt.x, 0.04, hitPt.z, 'step');
+              sound.playFootstep('snow');
+            }
+          }
+        }
+      }
+    }
+
+    // 5. DIRECT TAP-TO-PLACE + PRECISION MAGNETIC SNAP SOLVER!
     if (me.carrying?.kind === 'snowblock') {
       const p = placementRef.current;
-      const dist = p.reachDist || 1.85;
-      let gx = nx + Math.sin(nRotY) * dist;
-      let gz = nz + Math.cos(nRotY) * dist;
-      let gy = BLOCK_UNIT.height * 0.5 + p.heightOffset;
-      let rotY = nRotY + p.rotOffset;
-      let snapped = false;
 
-      if (p.snapAssist && placedBlocksRef.current.length > 0) {
-        // Find nearest placed block to the player's aim point
-        let nearest = null as (typeof placedBlocksRef.current)[number] | null;
-        let nearestDist = 1.45;
+      // 5a. Process fresh screen tap directly onto any placed block face (top/side) OR snow ground!
+      const tap = tapPlaceRef.current;
+      if (tap && tap.seq !== lastTapSeqRef.current) {
+        lastTapSeqRef.current = tap.seq;
+        const rc = raycasterRef.current;
+        tempVec2Ref.current.set(tap.ndcX, tap.ndcY);
+        rc.setFromCamera(tempVec2Ref.current, camera);
+
+        let bestT = Infinity;
+        let hitBlock: (typeof placedBlocksRef.current)[number] | null = null;
+        let hitLocalPt = new THREE.Vector3();
+
+        // Exact oriented-box raycast against all placed snow blocks!
+        const box = tempBoxRef.current;
+        const invMat = tempInvMat4Ref.current;
+        const localRay = tempLocalRayRef.current;
         for (const pb of placedBlocksRef.current) {
-          const hd = Math.hypot(pb.x - gx, pb.z - gz);
-          if (hd < nearestDist) {
-            nearestDist = hd;
-            nearest = pb;
+          if (Math.hypot(pb.x - nx, pb.z - nz) > 12) continue;
+          tempPosRef.current.set(pb.x, pb.y, pb.z);
+          tempEulerRef.current.set(pb.tiltX || 0, pb.rotY, 0, 'YXZ');
+          tempQuatRef.current.setFromEuler(tempEulerRef.current);
+          tempMat4Ref.current.compose(tempPosRef.current, tempQuatRef.current, tempScaleRef.current);
+          invMat.copy(tempMat4Ref.current).invert();
+          localRay.copy(rc.ray).applyMatrix4(invMat);
+          const localHit = localRay.intersectBox(box, tempHitRef.current);
+          if (localHit) {
+            const worldDist = localRay.origin.distanceTo(localHit);
+            if (worldDist < bestT) {
+              bestT = worldDist;
+              hitBlock = pb;
+              hitLocalPt = localHit.clone();
+            }
           }
         }
 
-        if (nearest) {
-          if (nearestDist < 0.62) {
-            // CASE A: Stack cleanly ON TOP of the block (with corbeled inward dome step if tilted!)
+        let targetX = p.previewX;
+        let targetY = p.previewY;
+        let targetZ = p.previewZ;
+        let targetRotY = p.previewRotY;
+        let didTarget = false;
+
+        if (hitBlock) {
+          // Determine which face (top, left/right, front/back) was tapped!
+          const nxNorm = hitLocalPt.x / (BLOCK_UNIT.width * 0.5);
+          const nyNorm = hitLocalPt.y / (BLOCK_UNIT.height * 0.5);
+          const nzNorm = hitLocalPt.z / (BLOCK_UNIT.depth * 0.5);
+          const ax = Math.abs(nxNorm);
+          const ay = Math.abs(nyNorm);
+          const az = Math.abs(nzNorm);
+
+          if (ay >= ax && ay >= az) {
+            // Tapped TOP face -> stack cleanly right on top (with optional dome inward step!)
             const inwardStep = p.tiltX > 0.15 ? Math.sin(p.tiltX) * 0.24 : 0;
-            const normX = -Math.sin(nearest.rotY);
-            const normZ = -Math.cos(nearest.rotY);
-            gx = nearest.x + normX * inwardStep;
-            gz = nearest.z + normZ * inwardStep;
-            gy = nearest.y + BLOCK_UNIT.height + p.heightOffset;
-            rotY = nearest.rotY + p.rotOffset;
-            snapped = true;
-          } else {
-            // CASE B: Edge-to-Edge magnetic snap along left or right tangent!
-            const tanX = Math.cos(nearest.rotY);
-            const tanZ = -Math.sin(nearest.rotY);
-            const relX = gx - nearest.x;
-            const relZ = gz - nearest.z;
-            const side = relX * tanX + relZ * tanZ >= 0 ? 1 : -1;
+            targetX = hitBlock.x - Math.sin(hitBlock.rotY) * inwardStep;
+            targetZ = hitBlock.z - Math.cos(hitBlock.rotY) * inwardStep;
+            targetY = hitBlock.y + BLOCK_UNIT.height;
+            targetRotY = hitBlock.rotY;
+          } else if (ax >= az) {
+            // Tapped LEFT or RIGHT side -> snap seamlessly edge-to-edge along tangent!
+            const side = nxNorm >= 0 ? 1 : -1;
             const spacing = BLOCK_UNIT.width * 0.96;
-
-            // Curved blocks automatically arc around the ring (~23 deg) so circular igloos lock together like magic!
             const curveStep = me.carrying.shape === 'curved' ? side * -0.4 : 0;
-            const midRot = nearest.rotY + curveStep * 0.5;
-            const stepX = Math.cos(midRot) * spacing * side;
-            const stepZ = -Math.sin(midRot) * spacing * side;
+            const midRot = hitBlock.rotY + curveStep * 0.5;
+            targetX = hitBlock.x + Math.cos(midRot) * spacing * side;
+            targetZ = hitBlock.z - Math.sin(midRot) * spacing * side;
+            targetY = hitBlock.y;
+            targetRotY = hitBlock.rotY + curveStep;
+          } else {
+            // Tapped FRONT or BACK face -> snap neatly in front/behind!
+            const dir = nzNorm >= 0 ? 1 : -1;
+            targetX = hitBlock.x + Math.sin(hitBlock.rotY) * BLOCK_UNIT.depth * 0.98 * dir;
+            targetZ = hitBlock.z + Math.cos(hitBlock.rotY) * BLOCK_UNIT.depth * 0.98 * dir;
+            targetY = hitBlock.y;
+            targetRotY = hitBlock.rotY;
+          }
+          didTarget = true;
+        } else if (rc.ray.intersectPlane(groundPlaneRef.current, tempHitRef.current)) {
+          // Tapped open snow ground! Clamp within comfortable 9.5m build radius
+          let gx = tempHitRef.current.x;
+          let gz = tempHitRef.current.z;
+          const distFromMe = Math.hypot(gx - nx, gz - nz);
+          if (distFromMe > 9.5) {
+            gx = nx + ((gx - nx) / distFromMe) * 9.5;
+            gz = nz + ((gz - nz) / distFromMe) * 9.5;
+          }
+          targetX = gx;
+          targetY = BLOCK_UNIT.height * 0.5;
+          targetZ = gz;
+          targetRotY = Math.atan2(gx - nx, gz - nz);
+          if (p.snapAssist) {
+            const step = Math.PI / 12;
+            targetRotY = Math.round(targetRotY / step) * step;
+          }
+          didTarget = true;
+        }
 
-            gx = nearest.x + stepX;
-            gz = nearest.z + stepZ;
-            gy = nearest.y + p.heightOffset;
-            rotY = nearest.rotY + curveStep + p.rotOffset;
-            snapped = true;
+        if (didTarget) {
+          // Double-tap on the SAME already-pinned ghost spot -> immediately place the block!
+          const sameSpot =
+            p.pinned &&
+            Math.hypot(targetX - p.previewX, targetZ - p.previewZ) < 0.45 &&
+            Math.abs(targetY - p.previewY) < 0.35;
+
+          if (sameSpot) {
+            placeBlockAtPreview();
+          } else {
+            p.pinned = true;
+            p.pinnedX = targetX;
+            p.pinnedY = targetY;
+            p.pinnedZ = targetZ;
+            p.pinnedRotY = targetRotY;
+            p.isSnapped = Boolean(hitBlock);
+            sound.playUiTick(hitBlock ? 780 : 620);
           }
         }
       }
 
-      if (!snapped) {
-        // Fallback: check vertical support stack under freeform aim point
-        let supportTopY = 0;
-        for (const pb of placedBlocksRef.current) {
-          if (Math.hypot(pb.x - gx, pb.z - gz) < 0.72) {
-            const topY = pb.y + BLOCK_UNIT.height * 0.5;
-            if (topY > supportTopY) supportTopY = topY;
-          }
-        }
-        gy = supportTopY + BLOCK_UNIT.height * 0.5 + p.heightOffset;
-        if (p.snapAssist) {
-          const step = Math.PI / 12;
-          rotY = Math.round(rotY / step) * step;
-        }
+      // Unpin automatically if player walks far away (> 10.5m)
+      if (p.pinned && Math.hypot(p.pinnedX - nx, p.pinnedZ - nz) > 10.5) {
+        p.pinned = false;
       }
 
-      // Auto-lift tilted ground blocks slightly so corners never sink below the snow floor!
-      const tiltLift = Math.abs(Math.sin(p.tiltX)) * (BLOCK_UNIT.depth * 0.44);
-      p.previewX = gx;
-      p.previewY = Math.max(BLOCK_UNIT.height * 0.5 + tiltLift, gy);
-      p.previewZ = gz;
-      p.previewRotY = rotY;
-      p.previewTiltX = p.tiltX;
-      p.isSnapped = snapped;
+      if (p.pinned) {
+        const tiltLift = Math.abs(Math.sin(p.tiltX)) * (BLOCK_UNIT.depth * 0.44);
+        p.previewX = p.pinnedX;
+        p.previewY = Math.max(BLOCK_UNIT.height * 0.5 + tiltLift, p.pinnedY + p.heightOffset);
+        p.previewZ = p.pinnedZ;
+        p.previewRotY = p.pinnedRotY + p.rotOffset;
+        p.previewTiltX = p.tiltX;
+      } else {
+        // Default helpful follow preview right in front of player until they tap any spot/face!
+        const dist = p.reachDist || 1.85;
+        let gx = nx + Math.sin(nRotY) * dist;
+        let gz = nz + Math.cos(nRotY) * dist;
+        let gy = BLOCK_UNIT.height * 0.5 + p.heightOffset;
+        let rotY = nRotY + p.rotOffset;
+        let snapped = false;
+
+        if (p.snapAssist && placedBlocksRef.current.length > 0) {
+          let nearest = null as (typeof placedBlocksRef.current)[number] | null;
+          let nearestDist = 1.45;
+          for (const pb of placedBlocksRef.current) {
+            const hd = Math.hypot(pb.x - gx, pb.z - gz);
+            if (hd < nearestDist) {
+              nearestDist = hd;
+              nearest = pb;
+            }
+          }
+
+          if (nearest) {
+            if (nearestDist < 0.62) {
+              const inwardStep = p.tiltX > 0.15 ? Math.sin(p.tiltX) * 0.24 : 0;
+              const normX = -Math.sin(nearest.rotY);
+              const normZ = -Math.cos(nearest.rotY);
+              gx = nearest.x + normX * inwardStep;
+              gz = nearest.z + normZ * inwardStep;
+              gy = nearest.y + BLOCK_UNIT.height + p.heightOffset;
+              rotY = nearest.rotY + p.rotOffset;
+              snapped = true;
+            } else {
+              const tanX = Math.cos(nearest.rotY);
+              const tanZ = -Math.sin(nearest.rotY);
+              const relX = gx - nearest.x;
+              const relZ = gz - nearest.z;
+              const side = relX * tanX + relZ * tanZ >= 0 ? 1 : -1;
+              const spacing = BLOCK_UNIT.width * 0.96;
+              const curveStep = me.carrying.shape === 'curved' ? side * -0.4 : 0;
+              const midRot = nearest.rotY + curveStep * 0.5;
+              gx = nearest.x + Math.cos(midRot) * spacing * side;
+              gz = nearest.z - Math.sin(midRot) * spacing * side;
+              gy = nearest.y + p.heightOffset;
+              rotY = nearest.rotY + curveStep + p.rotOffset;
+              snapped = true;
+            }
+          }
+        }
+
+        if (!snapped) {
+          let supportTopY = 0;
+          for (const pb of placedBlocksRef.current) {
+            if (Math.hypot(pb.x - gx, pb.z - gz) < 0.72) {
+              const topY = pb.y + BLOCK_UNIT.height * 0.5;
+              if (topY > supportTopY) supportTopY = topY;
+            }
+          }
+          gy = supportTopY + BLOCK_UNIT.height * 0.5 + p.heightOffset;
+          if (p.snapAssist) {
+            const step = Math.PI / 12;
+            rotY = Math.round(rotY / step) * step;
+          }
+        }
+
+        const tiltLift = Math.abs(Math.sin(p.tiltX)) * (BLOCK_UNIT.depth * 0.44);
+        p.previewX = gx;
+        p.previewY = Math.max(BLOCK_UNIT.height * 0.5 + tiltLift, gy);
+        p.previewZ = gz;
+        p.previewRotY = rotY;
+        p.previewTiltX = p.tiltX;
+        p.isSnapped = snapped;
+      }
     }
 
     syncLocalPlayerTransform(nx, playerYRef.current, nz, nRotY, moveSpeed, pushingId);
@@ -671,11 +838,12 @@ function computeSmartAction(
   if (carrying) {
     if (carrying.kind === 'snowblock') {
       const meta = BLOCK_SHAPE_META[carrying.shape];
+      const count = carrying.count ?? 1;
       return {
         type: 'place_free_block',
-        label: '블록 놓기',
+        label: `블록 놓기 (${count})`,
         accent: '#3ec495',
-        subtext: `${meta.shortName} 블록 배치`,
+        subtext: `${meta.shortName} · 화면 터치로 위치 지정`,
       };
     }
 

@@ -1,10 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowUp,
+  Check,
   ChevronDown,
   ChevronUp,
+  Eraser,
   Magnet,
+  Pencil,
   RotateCcw,
+  RotateCw,
   Share2,
   Undo2,
   Users,
@@ -17,9 +21,15 @@ import { ActionSVG, BlockShapeSVG, LeafEmblem } from './ACIcons';
 import { CarveShapeModal } from './CarveShapeModal';
 import { InviteModal } from './InviteModal';
 import { ToastBanner } from './ToastBanner';
-import { SnowmanLeaderboard } from './SnowmanLeaderboard';
 
 const JOY_MAX_RADIUS = 48;
+
+const SNOW_BRUSH_COLORS = [
+  { color: '#8bc2eb', label: '눈 파기' },
+  { color: '#ff7c9d', label: '딸기' },
+  { color: '#42d9a8', label: '민트' },
+  { color: '#ffd059', label: '레몬' },
+];
 
 export const MobileHUD: React.FC = () => {
   const {
@@ -30,18 +40,25 @@ export const MobileHUD: React.FC = () => {
     contextAction,
     nearbyPlacedBlockId,
     snowHitFlashUntil,
+    drawMode,
+    drawColor,
     placementUI,
     joyRef,
     cameraYawRef,
     cameraPitchRef,
     cameraZoomRef,
+    tapPlaceRef,
+    drawStrokeQueueRef,
+    setDrawMode,
+    setDrawColor,
+    clearSnowDrawing,
     triggerPrimaryAction,
     triggerJump,
     rotatePlacement,
     tiltPlacement,
     setTiltPreset,
+    cycleTiltQuick,
     adjustHeightPlacement,
-    adjustReachPlacement,
     toggleSnapAssist,
     resetPlacementAngles,
     changeHeldBlockShape,
@@ -50,7 +67,8 @@ export const MobileHUD: React.FC = () => {
   } = useGame();
 
   const [inviteOpen, setInviteOpen] = useState(false);
-  const [diyExpanded, setDiyExpanded] = useState(true);
+  // Collapsed by default so the screen stays ultra-clean! Expand only when fine-tuning angles/shapes.
+  const [diyExpanded, setDiyExpanded] = useState(false);
   const [hitSplatActive, setHitSplatActive] = useState(false);
 
   useEffect(() => {
@@ -63,6 +81,7 @@ export const MobileHUD: React.FC = () => {
     const t = window.setTimeout(() => setHitSplatActive(false), remaining);
     return () => window.clearTimeout(t);
   }, [snowHitFlashUntil]);
+
   const [joyVisual, setJoyVisual] = useState<{
     active: boolean;
     baseX: number;
@@ -73,16 +92,27 @@ export const MobileHUD: React.FC = () => {
 
   const joyPointerId = useRef<number | null>(null);
   const joyOrigin = useRef({ x: 0, y: 0 });
+  const drawPointerId = useRef<number | null>(null);
   const camPointers = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const tapCandidate = useRef<{ id: number; startX: number; startY: number; startTime: number; moved: boolean } | null>(null);
+  const tapSeqRef = useRef(0);
   const lastPinchDist = useRef<number | null>(null);
 
   const me = players[myId];
   const isHoldingBlock = me?.carrying?.kind === 'snowblock';
+  const pouchCount = me?.carrying?.kind === 'snowblock' ? (me.carrying.count ?? 1) : 0;
+  const heldShape = me?.carrying?.kind === 'snowblock' ? me.carrying.shape : placementUI.selectedShape;
   const playerCount = Object.keys(players).length;
+
+  useEffect(() => {
+    if (!isHoldingBlock) setDiyExpanded(false);
+  }, [isHoldingBlock]);
 
   useEffect(() => {
     const clearAll = () => {
       joyPointerId.current = null;
+      drawPointerId.current = null;
+      tapCandidate.current = null;
       camPointers.current.clear();
       lastPinchDist.current = null;
       joyRef.current = { x: 0, y: 0, active: false };
@@ -96,11 +126,28 @@ export const MobileHUD: React.FC = () => {
     };
   }, [joyRef]);
 
+  const pushDrawPoint = (clientX: number, clientY: number) => {
+    const ndcX = (clientX / window.innerWidth) * 2 - 1;
+    const ndcY = -(clientY / window.innerHeight) * 2 + 1;
+    drawStrokeQueueRef.current.push({ ndcX, ndcY });
+  };
+
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     sound.unlock();
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const isLeftZone = e.clientX < w * 0.44 && e.clientY > h * 0.28;
+
+    // Snow Floor Finger Drawing Mode: 1-finger drag paints directly on the snow! (2-finger still pinches)
+    if (drawMode) {
+      if (drawPointerId.current === null) {
+        drawPointerId.current = e.pointerId;
+        pushDrawPoint(e.clientX, e.clientY);
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }
+      return;
+    }
+
+    const isLeftZone = e.clientX < w * 0.42 && e.clientY > h * 0.52;
 
     if (isLeftZone && joyPointerId.current === null) {
       joyPointerId.current = e.pointerId;
@@ -117,15 +164,32 @@ export const MobileHUD: React.FC = () => {
       return;
     }
 
+    // Track potential direct screen-tap for Block Placement!
+    if (isHoldingBlock && camPointers.current.size === 0) {
+      tapCandidate.current = {
+        id: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startTime: performance.now(),
+        moved: false,
+      };
+    }
+
     camPointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     e.currentTarget.setPointerCapture(e.pointerId);
     if (camPointers.current.size === 2) {
+      tapCandidate.current = null;
       const pts = Array.from(camPointers.current.values());
       lastPinchDist.current = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
     }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (drawMode && e.pointerId === drawPointerId.current) {
+      pushDrawPoint(e.clientX, e.clientY);
+      return;
+    }
+
     if (e.pointerId === joyPointerId.current) {
       const dx = e.clientX - joyOrigin.current.x;
       const dy = e.clientY - joyOrigin.current.y;
@@ -143,13 +207,22 @@ export const MobileHUD: React.FC = () => {
       return;
     }
 
+    if (tapCandidate.current && tapCandidate.current.id === e.pointerId) {
+      const movedDist = Math.hypot(
+        e.clientX - tapCandidate.current.startX,
+        e.clientY - tapCandidate.current.startY
+      );
+      if (movedDist > 12) {
+        tapCandidate.current.moved = true;
+      }
+    }
+
     const prev = camPointers.current.get(e.pointerId);
     if (!prev) return;
 
     if (camPointers.current.size === 1) {
       const dx = e.clientX - prev.x;
       const dy = e.clientY - prev.y;
-      // Free 3D orbit: horizontal drag rotates yaw, vertical drag tilts camera pitch freely!
       cameraYawRef.current -= dx * 0.0072;
       cameraPitchRef.current = Math.max(0.1, Math.min(1.32, cameraPitchRef.current + dy * 0.0058));
     } else if (camPointers.current.size === 2) {
@@ -168,12 +241,35 @@ export const MobileHUD: React.FC = () => {
   };
 
   const handlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerId === drawPointerId.current) {
+      drawPointerId.current = null;
+      return;
+    }
+
     if (e.pointerId === joyPointerId.current) {
       joyPointerId.current = null;
       joyRef.current = { x: 0, y: 0, active: false };
       setJoyVisual((prev) => ({ ...prev, active: false, knobX: 0, knobY: 0 }));
       return;
     }
+
+    // Fire direct screen-tap placement if finger lifted quickly without dragging!
+    if (
+      tapCandidate.current &&
+      tapCandidate.current.id === e.pointerId &&
+      !tapCandidate.current.moved &&
+      performance.now() - tapCandidate.current.startTime < 300 &&
+      isHoldingBlock
+    ) {
+      const ndcX = (e.clientX / window.innerWidth) * 2 - 1;
+      const ndcY = -(e.clientY / window.innerHeight) * 2 + 1;
+      tapSeqRef.current += 1;
+      tapPlaceRef.current = { ndcX, ndcY, seq: tapSeqRef.current };
+    }
+    if (tapCandidate.current?.id === e.pointerId) {
+      tapCandidate.current = null;
+    }
+
     camPointers.current.delete(e.pointerId);
     if (camPointers.current.size < 2) {
       lastPinchDist.current = null;
@@ -196,9 +292,9 @@ export const MobileHUD: React.FC = () => {
         </div>
       )}
 
-      {/* Fullscreen Touch Surface: Left Joystick + Free Vertical/Horizontal 3D Camera Orbit + Pinch Zoom */}
+      {/* Fullscreen Touch Surface */}
       <div
-        className="ac-touch-surface"
+        className={`ac-touch-surface ${drawMode ? 'draw-cursor' : ''}`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
@@ -208,7 +304,7 @@ export const MobileHUD: React.FC = () => {
       />
 
       {/* Active Floating Joystick */}
-      {joyVisual.active && (
+      {joyVisual.active && !drawMode && (
         <div className="ac-joy-base" style={{ left: joyVisual.baseX, top: joyVisual.baseY }}>
           <div
             className="ac-joy-knob"
@@ -218,14 +314,14 @@ export const MobileHUD: React.FC = () => {
       )}
 
       {/* Minimal Bottom-Left Move Pad Hint */}
-      {!joyVisual.active && (
+      {!joyVisual.active && !drawMode && (
         <div className="ac-joy-rest">
           <div className="ac-joy-rest-knob" />
           <span>이동</span>
         </div>
       )}
 
-      {/* Minimal Top Bar: Server & Invite on Left, Snowman TOP 5 Leaderboard on Right */}
+      {/* Ultra-Clean Top-Left Bar: Server Badge + Share + Snow Drawing Toggle */}
       <div className="ac-hud-top">
         <div className="ac-top-left">
           <button
@@ -256,50 +352,100 @@ export const MobileHUD: React.FC = () => {
           >
             <Share2 size={15} />
           </button>
-        </div>
 
-        <div className="ac-top-right-rank">
-          <SnowmanLeaderboard compact={isHoldingBlock} />
+          <button
+            type="button"
+            className={`ac-nook-icon ${drawMode ? 'is-active' : ''}`}
+            onClick={() => {
+              sound.playUiTick(drawMode ? 480 : 720);
+              setDrawMode(!drawMode);
+            }}
+            aria-label="눈 바닥 그림 그리기"
+            title="눈 바닥 그림 그리기"
+          >
+            <Pencil size={15} />
+          </button>
         </div>
       </div>
 
       <ToastBanner />
 
-      {/* Collapsible Top DIY Block Controls — appears ONLY when holding a snow block */}
-      {isHoldingBlock && (
+      {/* Compact Floating Snow Drawing Brush Bar (appears ONLY when drawing on snow!) */}
+      {drawMode && (
+        <div className="ac-draw-bar">
+          <span className="ac-draw-hint">손가락으로 눈밭에 그려보세요!</span>
+          <div className="ac-draw-tools">
+            <div className="ac-draw-swatches">
+              {SNOW_BRUSH_COLORS.map((b) => (
+                <button
+                  key={b.color}
+                  type="button"
+                  aria-label={b.label}
+                  className={`ac-draw-swatch ${drawColor === b.color ? 'active' : ''}`}
+                  style={{ background: b.color }}
+                  onClick={() => {
+                    sound.playUiTick(660);
+                    setDrawColor(b.color);
+                  }}
+                />
+              ))}
+            </div>
+            <button type="button" className="ac-mini-pill" onClick={clearSnowDrawing} title="그림 지우기">
+              <Eraser size={12} />
+              <span>지우기</span>
+            </button>
+            <button
+              type="button"
+              className="ac-mini-pill snap-on"
+              onClick={() => {
+                sound.playUiTick(600);
+                setDrawMode(false);
+              }}
+            >
+              <Check size={12} />
+              <span>완료</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Ultra-Slim Block Pouch Bar — Collapsed by Default (1 row!), Expands Only When Fine-Tuning */}
+      {isHoldingBlock && !drawMode && (
         <div className={`ac-diy-top-dock ${diyExpanded ? '' : 'collapsed'}`}>
           <div className="ac-diy-bar-head">
-            <span className="ac-diy-status">
-              {placementUI.snapAssist ? '자석' : '자유'} · 회전 {placementUI.rotDeg}° · 기울기{' '}
-              {placementUI.tiltDeg}° · 높이 +{placementUI.heightOffset.toFixed(1)}m · 거리{' '}
-              {placementUI.reachDist.toFixed(1)}m
+            <span className="ac-pouch-badge">
+              <BlockShapeSVG shape={heldShape} size={14} />
+              <span>
+                {BLOCK_SHAPE_META[heldShape].shortName} ×{pouchCount}
+              </span>
             </span>
+
             <div className="ac-diy-head-btns">
               <button
                 type="button"
-                className={`ac-mini-pill ${placementUI.snapAssist ? 'snap-on' : ''}`}
-                onClick={toggleSnapAssist}
-                title="자석 스냅 / 완전 자유 전환"
+                className="ac-mini-pill"
+                onClick={() => rotatePlacement(45)}
+                title="45° 회전"
               >
-                <Magnet size={12} />
-                <span>{placementUI.snapAssist ? '자석' : '자유'}</span>
+                <RotateCw size={12} />
+                <span>{placementUI.rotDeg}°</span>
               </button>
               <button
                 type="button"
-                className="ac-mini-pill"
-                onClick={resetPlacementAngles}
-                aria-label="각도 초기화"
-                title="각도·높이 초기화"
+                className={`ac-mini-pill ${placementUI.tiltDeg > 0 ? 'snap-on' : ''}`}
+                onClick={cycleTiltQuick}
+                title="기울기 순환 (0° / 25° / 50°)"
               >
-                <RotateCcw size={12} />
+                <span>기울기 {placementUI.tiltDeg}°</span>
               </button>
               <button
                 type="button"
                 className="ac-mini-pill"
                 onClick={() => setDiyExpanded((v) => !v)}
-                aria-label="블록 조절 접기 또는 펼치기"
+                aria-label="세부 조절 열기"
               >
-                {diyExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                <span>세부</span>
+                {diyExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
               </button>
             </div>
           </div>
@@ -368,15 +514,22 @@ export const MobileHUD: React.FC = () => {
                 </div>
 
                 <div className="ac-diy-mini-grp">
-                  <span className="ac-mini-lbl">거리</span>
-                  <div className="ac-ctrl-pair">
-                    <button type="button" onClick={() => adjustReachPlacement(-0.35)}>
-                      가깝게
-                    </button>
-                    <button type="button" onClick={() => adjustReachPlacement(0.35)}>
-                      멀게
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    className={`ac-mini-pill ${placementUI.snapAssist ? 'snap-on' : ''}`}
+                    onClick={toggleSnapAssist}
+                  >
+                    <Magnet size={11} />
+                    <span>{placementUI.snapAssist ? '자석' : '자유'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="ac-mini-pill"
+                    onClick={resetPlacementAngles}
+                    aria-label="초기화"
+                  >
+                    <RotateCcw size={11} />
+                  </button>
                 </div>
               </div>
 
@@ -385,17 +538,15 @@ export const MobileHUD: React.FC = () => {
                   <button
                     key={s}
                     type="button"
-                    className={`ac-shape-chip ${
-                      me?.carrying?.kind === 'snowblock' && me.carrying.shape === s ? 'active' : ''
-                    }`}
+                    className={`ac-shape-chip ${heldShape === s ? 'active' : ''}`}
                     onClick={() => changeHeldBlockShape(s)}
                   >
-                    <BlockShapeSVG shape={s} size={15} />
+                    <BlockShapeSVG shape={s} size={14} />
                     <span>{BLOCK_SHAPE_META[s].shortName}</span>
                   </button>
                 ))}
                 <button type="button" className="ac-shape-chip danger" onClick={dropCarrying}>
-                  놓기
+                  1개 내려놓기
                 </button>
               </div>
             </>
@@ -403,52 +554,67 @@ export const MobileHUD: React.FC = () => {
         </div>
       )}
 
-      {/* Bottom-Center Smart Action + Contextual 회수 (only when standing near a placed block!) */}
-      <div className="ac-bottom-center-actions">
-        {nearbyPlacedBlockId && (
-          <button
-            type="button"
-            className="ac-retrieve-btn"
-            onClick={undoNearestPlacedBlock}
-            aria-label="가까운 눈 블록 회수"
-            title="가까운 눈 블록 회수"
-          >
-            <Undo2 size={17} />
-            <span>회수</span>
-          </button>
-        )}
-
-        <button
-          type="button"
-          className="ac-main-action"
-          style={{ '--ac-action': contextAction.accent } as React.CSSProperties}
-          onClick={triggerPrimaryAction}
-        >
-          <span className="ac-main-icon">
-            <ActionSVG type={contextAction.type} size={25} />
-          </span>
-          <span className="ac-main-copy">
-            <span className="ac-main-label">{contextAction.label}</span>
-            {contextAction.subtext && (
-              <span className="ac-main-sub">{contextAction.subtext}</span>
+      {/* Bottom-Center: Contextual 회수 Stacked Cleanly ABOVE Main Action Pill! */}
+      {!drawMode && (
+        <>
+          <div className="ac-bottom-center-actions">
+            {nearbyPlacedBlockId && (
+              <button
+                type="button"
+                className="ac-retrieve-pill"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  undoNearestPlacedBlock();
+                }}
+                aria-label="가까운 눈 블록 회수"
+              >
+                <Undo2 size={14} />
+                <span>가까운 블록 회수</span>
+              </button>
             )}
-          </span>
-        </button>
-      </div>
 
-      {/* Bottom-Right Dedicated Jump Button */}
-      <div className="ac-bottom-right-jump">
-        <button
-          type="button"
-          className="ac-jump-btn"
-          onClick={triggerJump}
-          aria-label="점프"
-          title="점프"
-        >
-          <ArrowUp size={21} />
-          <span>점프</span>
-        </button>
-      </div>
+            <button
+              type="button"
+              className="ac-main-action"
+              style={{ '--ac-action': contextAction.accent } as React.CSSProperties}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                triggerPrimaryAction();
+              }}
+            >
+              <span className="ac-main-icon">
+                <ActionSVG type={contextAction.type} size={25} />
+              </span>
+              <span className="ac-main-copy">
+                <span className="ac-main-label">{contextAction.label}</span>
+                {contextAction.subtext && (
+                  <span className="ac-main-sub">{contextAction.subtext}</span>
+                )}
+              </span>
+            </button>
+          </div>
+
+          {/* Bottom-Right Dedicated Jump Button (instant multi-touch pointerDown so you can jump while moving!) */}
+          <div className="ac-bottom-right-jump">
+            <button
+              type="button"
+              className="ac-jump-btn"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                triggerJump();
+              }}
+              aria-label="점프"
+              title="점프"
+            >
+              <ArrowUp size={21} />
+              <span>점프</span>
+            </button>
+          </div>
+        </>
+      )}
 
       <InviteModal open={inviteOpen} onClose={() => setInviteOpen(false)} />
       <CarveShapeModal />

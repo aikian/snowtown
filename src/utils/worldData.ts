@@ -69,48 +69,15 @@ export const WOOD_BRIDGE = {
   width: 2.8,
 };
 
-// 3 Cozy Animal Crossing Storybook Cottages framing the village!
-export const COTTAGES: CottageLandmark[] = [
-  {
-    id: 'cottage-north',
-    x: -11.5,
-    z: -24.5,
-    rotY: 0.35,
-    roofColor: '#d95d5d',
-    wallColor: '#fff4df',
-    doorColor: '#5c8d76',
-    radius: 3.3,
-    name: '눈토끼네 오두막',
-  },
-  {
-    id: 'cottage-west',
-    x: -28.0,
-    z: -4.5,
-    rotY: 1.38,
-    roofColor: '#4c8bc4',
-    wallColor: '#faeee0',
-    doorColor: '#d97a4a',
-    radius: 3.3,
-    name: '코코아 공방',
-  },
-  {
-    id: 'cottage-east',
-    x: 24.5,
-    z: 14.5,
-    rotY: -2.35,
-    roofColor: '#5fa37a',
-    wallColor: '#fff7e8',
-    doorColor: '#c95e5e',
-    radius: 3.3,
-    name: '눈사람 연구소',
-  },
-];
+// Open snowy winter festival park (no pre-built cottages — players' igloos & giant snowmen are the landmarks!)
+export const COTTAGES: CottageLandmark[] = [];
 
 export interface HighwayBillboardSpec {
   id: string;
   x: number;
   z: number;
   rotY: number;
+  kind?: 'ad' | 'leaderboard';
   badge: string;
   headline: string;
   subline: string;
@@ -123,31 +90,33 @@ export interface HighwayBillboardSpec {
   imageUrl?: string;
 }
 
-// 4 Giant Highway-Style LED Billboards framing the open winter village!
+// 1 Live Snowman TOP 5 LED Scoreboard + 3 Giant Highway-Style Ad Billboards!
 export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
   {
-    id: 'billboard-ne',
-    x: 13.5,
-    z: -21.5,
-    rotY: -0.45,
-    badge: 'AD · PREMIUM LED',
-    headline: '스노우타운 대형 광고판',
-    subline: '겨울 마을 메인 대로 · 브랜드 광고 입점 문의',
-    cta: 'select.uxo.kr/snowtown',
-    bgFrom: '#10254a',
-    bgTo: '#1f4e8c',
-    accent: '#42e3b4',
+    id: 'billboard-ranking',
+    x: 10.8,
+    z: -15.5,
+    rotY: -0.52,
+    kind: 'leaderboard',
+    badge: 'LIVE RANKING',
+    headline: '눈사람 크기 TOP 5',
+    subline: '눈을 오래 굴려 초대형 눈사람 1위에 도전하세요!',
+    cta: '실시간 순위 집계 중',
+    bgFrom: '#102447',
+    bgTo: '#1f497d',
+    accent: '#ffd866',
     textColor: '#ffffff',
   },
   {
     id: 'billboard-nw',
-    x: -22.0,
-    z: -15.5,
-    rotY: 0.72,
-    badge: '이글루 분양 안내',
-    headline: '프리미엄 이글루 타운',
-    subline: '6종 눈블록 무제한 · 자유 각도 시공 지원',
-    cta: '지금 바로 눈 굴리기 →',
+    x: -18.5,
+    z: -15.0,
+    rotY: 0.68,
+    kind: 'ad',
+    badge: 'AD · PREMIUM LED',
+    headline: '스노우타운 대형 광고판',
+    subline: '겨울 마을 메인 대로 · 브랜드 광고 입점 문의',
+    cta: 'select.uxo.kr/snowtown',
     bgFrom: '#185449',
     bgTo: '#2d8b70',
     accent: '#ffd866',
@@ -155,9 +124,10 @@ export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
   },
   {
     id: 'billboard-sw',
-    x: -14.5,
-    z: 21.5,
-    rotY: 2.58,
+    x: -16.5,
+    z: 19.5,
+    rotY: 2.52,
+    kind: 'ad',
     badge: 'WINTER CAFE · 24H',
     headline: '눈토끼 수제 핫초코',
     subline: '마시멜로 듬뿍! 모닥불 광장 바로 앞',
@@ -169,13 +139,14 @@ export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
   },
   {
     id: 'billboard-se',
-    x: 22.5,
-    z: 3.5,
-    rotY: -1.68,
-    badge: 'SNOWMAN RANKING',
-    headline: '초대형 눈사람 챌린지',
-    subline: '친구와 같이 굴려 TOP 5 랭킹 1위에 도전!',
-    cta: '실시간 순위 집계 중 ★',
+    x: 21.5,
+    z: 7.5,
+    rotY: -1.85,
+    kind: 'ad',
+    badge: '이글루 분양 안내',
+    headline: '프리미엄 이글루 타운',
+    subline: '6종 눈블록 무제한 · 자유 각도 시공 지원',
+    cta: '지금 바로 눈 굴리기 →',
     bgFrom: '#233569',
     bgTo: '#57459c',
     accent: '#7ce8ff',
@@ -393,6 +364,39 @@ export const HAT_COLORS = ['#e76f6f', '#58a4e3', '#58ba87', '#f0b443', '#a682e3'
 export const SCARF_COLORS = ['#e85d46', '#469ad4', '#4aab7a', '#eb9852', '#b374e8', '#eb6e8a'];
 export const COAT_COLORS = ['#fff5e4', '#d8e6de', '#ffe5d9', '#d2ecc6', '#dce8f7', '#f5dae2'];
 export const SKIN_COLORS = ['#ffe0c4', '#f7cba2', '#e8b48a', '#c9936a'];
+
+// 10 winter adjectives x 10 winter nouns = 100 fun random nickname combos!
+export const RANDOM_ADJECTIVES = [
+  '포근한',
+  '반짝이는',
+  '신나는',
+  '하얀',
+  '졸린',
+  '용감한',
+  '상큼한',
+  '말랑한',
+  '엉뚱한',
+  '따뜻한',
+] as const;
+
+export const RANDOM_NOUNS = [
+  '눈토끼',
+  '북극곰',
+  '눈사람',
+  '펭귄',
+  '순록',
+  '눈송이',
+  '고드름',
+  '붕어빵',
+  '여우',
+  '다람쥐',
+] as const;
+
+export function generateRandomSnowName(): string {
+  const adj = RANDOM_ADJECTIVES[Math.floor(Math.random() * RANDOM_ADJECTIVES.length)];
+  const noun = RANDOM_NOUNS[Math.floor(Math.random() * RANDOM_NOUNS.length)];
+  return `${adj}${noun}`;
+}
 
 export const SNOWMAN_DIALOGUES: Record<1 | 2 | 3, string[]> = {
   3: [

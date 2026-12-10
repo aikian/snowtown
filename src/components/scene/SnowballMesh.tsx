@@ -1,17 +1,44 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { SnowballState } from '../../types/game';
 import { useGame } from '../../store/useGameStore';
 import { CARVE_MIN_RADIUS, getBlocksFromSnowballRadius } from '../../utils/blockShapes';
+import { getProceduralTextures } from '../../utils/proceduralTextures';
 
-const MAX_TRAILS = 160;
+const MAX_TRAILS = 180;
+
+// Soft feathered snow-track CanvasTexture — eliminates hard discs & blends naturally like pressed powder snow!
+function makeSoftSnowTrackTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  const half = size / 2;
+
+  const grad = ctx.createRadialGradient(half, half, 4, half, half, half);
+  grad.addColorStop(0, 'rgba(176, 206, 232, 0.72)');
+  grad.addColorStop(0.55, 'rgba(192, 218, 240, 0.42)');
+  grad.addColorStop(0.82, 'rgba(218, 236, 250, 0.14)');
+  grad.addColorStop(1, 'rgba(235, 246, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 export const SnowTrailsLayer: React.FC = () => {
   const { trailsRef } = useGame();
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
+  const trackTex = useMemo(() => makeSoftSnowTrackTexture(), []);
+
+  useEffect(() => () => trackTex.dispose(), [trackTex]);
 
   useFrame(() => {
     const mesh = meshRef.current;
@@ -23,11 +50,12 @@ export const SnowTrailsLayer: React.FC = () => {
     for (let i = 0; i < trails.length && count < MAX_TRAILS; i++) {
       const t = trails[i];
       const age = (now - t.createdAt) / 1000;
-      if (age > 18) continue;
-      const fade = Math.max(0.01, 1 - age / 18);
-      dummy.position.set(t.x, 0.016, t.z);
+      if (age > 24) continue;
+      // Smooth shrink near end of lifetime so tracks gently vanish without popping
+      const fade = age > 16 ? Math.max(0.01, 1 - (age - 16) / 8) : 1;
+      dummy.position.set(t.x, 0.022, t.z);
       dummy.rotation.set(-Math.PI / 2, 0, 0);
-      dummy.scale.set(t.r * 0.9 * fade, t.r * 0.9 * fade, 1);
+      dummy.scale.set(t.r * 1.15 * fade, t.r * 1.15 * fade, 1);
       dummy.updateMatrix();
       mesh.setMatrixAt(count++, dummy.matrix);
     }
@@ -36,9 +64,22 @@ export const SnowTrailsLayer: React.FC = () => {
   });
 
   return (
-    <instancedMesh ref={meshRef} args={[undefined, undefined, MAX_TRAILS]} frustumCulled={false}>
-      <circleGeometry args={[1, 12]} />
-      <meshBasicMaterial color="#d2e4f4" transparent opacity={0.55} />
+    <instancedMesh
+      ref={meshRef}
+      args={[undefined, undefined, MAX_TRAILS]}
+      frustumCulled={false}
+      renderOrder={1}
+    >
+      <planeGeometry args={[2, 2]} />
+      <meshBasicMaterial
+        map={trackTex}
+        transparent
+        opacity={0.44}
+        depthWrite={false}
+        polygonOffset
+        polygonOffsetFactor={-2}
+        polygonOffsetUnits={-2}
+      />
     </instancedMesh>
   );
 };
@@ -49,6 +90,7 @@ interface SnowballMeshProps {
 
 export const SnowballMesh: React.FC<SnowballMeshProps> = ({ ball }) => {
   const { snowballsRef, localPlayerRef, photoMode } = useGame();
+  const textures = useMemo(() => getProceduralTextures(), []);
   const groupRef = useRef<THREE.Group>(null);
   const sphereRef = useRef<THREE.Mesh>(null);
   const auraRef = useRef<THREE.Mesh>(null);
@@ -71,7 +113,7 @@ export const SnowballMesh: React.FC<SnowballMeshProps> = ({ ball }) => {
     if (groupRef.current) groupRef.current.position.set(ball.x, ball.radius, ball.z);
     if (sphereRef.current) sphereRef.current.scale.setScalar(ball.radius);
     if (auraRef.current) {
-      auraRef.current.position.y = -ball.radius + 0.03;
+      auraRef.current.position.y = -ball.radius + 0.032;
       auraRef.current.scale.set(ball.radius * 1.24, ball.radius * 1.24, 1);
     }
   }, []);
@@ -97,11 +139,11 @@ export const SnowballMesh: React.FC<SnowballMeshProps> = ({ ball }) => {
     const canCarve = r >= CARVE_MIN_RADIUS;
 
     if (auraRef.current && auraMatRef.current) {
-      const pulse = 1 + Math.sin(clock.elapsedTime * 5) * 0.05;
+      const pulse = 1 + Math.sin(clock.elapsedTime * 5) * 0.04;
       auraRef.current.scale.set(r * 1.24 * pulse, r * 1.24 * pulse, 1);
-      auraRef.current.position.y = -r + 0.03;
+      auraRef.current.position.y = -r + 0.032;
       auraMatRef.current.color.set(isCoop ? '#f2b84b' : canCarve ? '#3ec495' : '#9bb5ce');
-      auraMatRef.current.opacity = isCoop ? 0.85 : canCarve ? 0.52 : 0.25;
+      auraMatRef.current.opacity = isCoop ? 0.78 : canCarve ? 0.46 : 0.2;
     }
 
     const now = clock.elapsedTime;
@@ -131,12 +173,26 @@ export const SnowballMesh: React.FC<SnowballMeshProps> = ({ ball }) => {
     <group ref={groupRef}>
       <mesh ref={sphereRef} castShadow receiveShadow>
         <icosahedronGeometry args={[1, 3]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.82} metalness={0.02} />
+        <meshStandardMaterial
+          map={textures.snowAlbedo}
+          bumpMap={textures.snowBump}
+          bumpScale={0.035}
+          color="#ffffff"
+          roughness={0.8}
+          metalness={0.02}
+        />
       </mesh>
 
       <mesh ref={auraRef} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[0.78, 1.0, 24]} />
-        <meshBasicMaterial ref={auraMatRef} color="#9bb5ce" transparent opacity={0.25} side={THREE.DoubleSide} />
+        <meshBasicMaterial
+          ref={auraMatRef}
+          color="#9bb5ce"
+          transparent
+          opacity={0.2}
+          depthWrite={false}
+          side={THREE.DoubleSide}
+        />
       </mesh>
 
       {badgeState.show && (

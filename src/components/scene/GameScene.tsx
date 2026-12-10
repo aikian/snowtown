@@ -10,6 +10,7 @@ import { BlockPlacementGhost, IglooGuidesLayer, PlacedBlocksLayer } from './Snow
 import { WorldItemsLayer } from './WorldItems';
 import { GameController } from './GameController';
 import { SnowVfxSystem } from './SnowVfxSystem';
+import { SnowDrawingLayer } from './SnowDrawingLayer';
 
 export const GameScene: React.FC = () => {
   const {
@@ -43,6 +44,7 @@ export const GameScene: React.FC = () => {
     >
       <WinterWorld timeOfDay={timeOfDay} />
       <SnowTrailsLayer />
+      <SnowDrawingLayer />
       <SnowVfxSystem />
       <IglooGuidesLayer guides={iglooGuides} />
       <PlacedBlocksLayer blocks={placedBlocks} />

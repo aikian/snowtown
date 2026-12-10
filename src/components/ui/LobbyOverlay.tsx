@@ -7,10 +7,18 @@ import {
   Clock,
   AlertCircle,
   Loader2,
+  Dices,
 } from 'lucide-react';
 import { HatStyle, InviteInfo } from '../../types/game';
 import { getApiBase, useGame } from '../../store/useGameStore';
-import { COAT_COLORS, HAT_COLORS, HAT_STYLES, SCARF_COLORS, SKIN_COLORS } from '../../utils/worldData';
+import {
+  COAT_COLORS,
+  generateRandomSnowName,
+  HAT_COLORS,
+  HAT_STYLES,
+  SCARF_COLORS,
+  SKIN_COLORS,
+} from '../../utils/worldData';
 import { LeafEmblem } from './ACIcons';
 
 export const LobbyOverlay: React.FC = () => {
@@ -22,7 +30,8 @@ export const LobbyOverlay: React.FC = () => {
     cancelQueue,
   } = useGame();
 
-  const [name, setName] = useState('눈토끼');
+  // Generate fresh random Adjective + Noun nickname on every visit!
+  const [name, setName] = useState(() => generateRandomSnowName());
   const [hatStyle, setHatStyle] = useState<HatStyle>('bunny');
   const [hatColor, setHatColor] = useState(HAT_COLORS[0]);
   const [scarfColor, setScarfColor] = useState(SCARF_COLORS[1]);
@@ -55,7 +64,7 @@ export const LobbyOverlay: React.FC = () => {
         .catch(() => {});
     };
     fetchStatus();
-    const id = window.setInterval(fetchStatus, 5000);
+    const id = window.setInterval(fetchStatus, 8000);
 
     const params = new URLSearchParams(window.location.search);
     const inv = params.get('invite');
@@ -82,12 +91,11 @@ export const LobbyOverlay: React.FC = () => {
         <div className="ac-passport-card">
           <div className="ac-passport-top">
             <div className="ac-brand-row">
-              <Clock size={22} color="#3ec495" />
-              <h1 className="ac-title" style={{ fontSize: 26 }}>오픈 서버 대기 중</h1>
+              <Clock size={22} color="#24c49c" />
+              <h1 className="ac-title" style={{ fontSize: 25 }}>오픈 서버 대기 중</h1>
             </div>
             <p className="ac-subtitle">
-              현재 접속자가 많아 잠시 대기 중이에요.
-              자리가 나면 자동으로 입장해 드릴게요!
+              현재 접속자가 많아 잠시 대기 중이에요. 자리가 나면 자동으로 입장해 드릴게요!
             </p>
           </div>
           <div className="ac-passport-body">
@@ -112,11 +120,11 @@ export const LobbyOverlay: React.FC = () => {
       <div className="ac-passport-card">
         <div className="ac-passport-top">
           <div className="ac-brand-row">
-            <LeafEmblem size={24} />
+            <LeafEmblem size={25} />
             <h1 className="ac-title">스노우타운</h1>
           </div>
           <p className="ac-subtitle">
-            눈을 굴려 초대형 눈사람을 만들고, 6가지 눈 블록을 자유롭게 쌓아 이글루 마을을 함께 지어요.
+            초대형 눈사람 랭킹 도전, 터치로 쌓는 6종 이글루 블록, 눈싸움과 눈 그림까지 함께 즐겨요!
           </p>
         </div>
 
@@ -131,7 +139,9 @@ export const LobbyOverlay: React.FC = () => {
                       {receivedInvite.hostName}님의 초대장이 도착했어요!
                     </div>
                     <div className="ac-inv-sub">
-                      {receivedInvite.networkMode === 'local' ? '네트워크 서버 (와이파이·핫스팟)' : '스노우타운 오픈 서버'}
+                      {receivedInvite.networkMode === 'local'
+                        ? '네트워크 서버 (와이파이·핫스팟)'
+                        : '스노우타운 오픈 서버'}
                     </div>
                   </>
                 ) : (
@@ -149,15 +159,26 @@ export const LobbyOverlay: React.FC = () => {
           )}
 
           <div className="ac-field">
-            <label htmlFor="ac-nick">주민 닉네임</label>
-            <input
-              id="ac-nick"
-              className="ac-input"
-              value={name}
-              maxLength={12}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="별명을 입력하세요"
-            />
+            <label htmlFor="ac-nick">닉네임</label>
+            <div className="st-nick-row">
+              <input
+                id="ac-nick"
+                className="ac-input"
+                value={name}
+                maxLength={12}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="닉네임을 입력하세요"
+              />
+              <button
+                type="button"
+                className="st-dice-btn"
+                onClick={() => setName(generateRandomSnowName())}
+                aria-label="랜덤 닉네임 다시 뽑기"
+                title="랜덤 닉네임 다시 뽑기"
+              >
+                <Dices size={18} />
+              </button>
+            </div>
           </div>
 
           <div className="ac-wardrobe-box">
@@ -225,7 +246,6 @@ export const LobbyOverlay: React.FC = () => {
             </div>
           </div>
 
-          {/* Direct 1-Tap Entry: Invited -> Open Server (Single 30-cap Server) -> Network Server (Wi-Fi/Hotspot) -> Solo */}
           <div className="ac-cta-stack">
             {receivedInvite?.valid && (
               <button
@@ -289,7 +309,7 @@ export const LobbyOverlay: React.FC = () => {
               onClick={() => joinGame({ name, appearance, mode: 'solo' })}
             >
               <Compass size={17} />
-              <span>혼자 마을 산책 (솔로)</span>
+              <span>혼자 마을 산책 (내 기기 실행)</span>
             </button>
           </div>
         </div>

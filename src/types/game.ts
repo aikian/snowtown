@@ -19,7 +19,7 @@ export interface PlayerAppearance {
 }
 
 export type CarryItem =
-  | { kind: 'snowblock'; shape: BlockShape }
+  | { kind: 'snowblock'; shape: BlockShape; count?: number }
   | { kind: 'prop'; propType: PropType }
   | { kind: 'snowball'; radius: number };
 
@@ -124,6 +124,15 @@ export interface ThrownSnowball {
   createdAt: number;
 }
 
+export interface SnowDrawDot {
+  id: string;
+  x: number;
+  z: number;
+  color: string;
+  r: number;
+  createdAt: number;
+}
+
 export interface ToastMessage {
   id: string;
   speaker: string;
@@ -139,6 +148,11 @@ export interface BlockPlacementState {
   reachDist: number;
   snapAssist: boolean;
   isSnapped: boolean;
+  pinned: boolean;
+  pinnedX: number;
+  pinnedY: number;
+  pinnedZ: number;
+  pinnedRotY: number;
   selectedShape: BlockShape;
   previewX: number;
   previewY: number;
@@ -207,4 +221,5 @@ export interface RoomSnapshot {
   iglooGuides: IglooGuide[];
   snowBlocks: GroundSnowBlock[];
   props: WorldPropItem[];
+  drawDots?: SnowDrawDot[];
 }
