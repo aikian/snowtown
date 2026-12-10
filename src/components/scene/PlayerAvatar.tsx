@@ -28,20 +28,32 @@ const HatAndEars: React.FC<{ style: HatStyle; color: string; earsRef: React.RefO
   if (style === 'bunny') {
     return (
       <group>
-        <mesh position={[0, 0.14, -0.02]} rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.355, 0.065, 8, 18]} />
-          <meshStandardMaterial color={color} roughness={0.9} />
+        {/* Plush winter bunny hood cap */}
+        <mesh position={[0, 0.12, -0.02]} castShadow>
+          <sphereGeometry args={[0.382, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.54]} />
+          <meshPhysicalMaterial color={color} roughness={0.86} sheen={0.55} sheenColor="#ffffff" sheenRoughness={0.75} />
         </mesh>
+        {/* Cozy fluffy fur trim band */}
+        <mesh position={[0, 0.13, -0.015]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.368, 0.064, 10, 22]} />
+          <meshPhysicalMaterial color="#fffdf9" roughness={0.92} sheen={0.45} sheenColor="#ffffff" />
+        </mesh>
+        {/* Articulated plush bunny ears with soft pink inner lining */}
         <group ref={earsRef}>
-          {[-0.14, 0.14].map((ex, idx) => (
-            <group key={idx} position={[ex, 0.56, -0.02]} rotation={[0.08, 0, idx === 0 ? 0.14 : -0.14]}>
+          {[-0.145, 0.145].map((ex, idx) => (
+            <group key={idx} position={[ex, 0.56, -0.02]} rotation={[0.08, 0, idx === 0 ? 0.15 : -0.15]}>
               <mesh castShadow>
-                <capsuleGeometry args={[0.085, 0.34, 6, 10]} />
-                <meshStandardMaterial color="#fffdf9" roughness={0.9} />
+                <capsuleGeometry args={[0.09, 0.36, 8, 12]} />
+                <meshPhysicalMaterial color="#fffdf9" roughness={0.88} sheen={0.5} sheenColor="#ffeaf0" />
               </mesh>
-              <mesh position={[0, -0.02, 0.045]}>
-                <capsuleGeometry args={[0.045, 0.22, 6, 8]} />
-                <meshStandardMaterial color="#ffb7c5" roughness={0.9} />
+              <mesh position={[0, -0.02, 0.05]}>
+                <capsuleGeometry args={[0.048, 0.24, 6, 10]} />
+                <meshStandardMaterial color="#ffb4c4" roughness={0.88} />
+              </mesh>
+              {/* Soft curved ear tip */}
+              <mesh position={[0, 0.21, 0.025]} rotation={[0.38, 0, 0]} castShadow>
+                <sphereGeometry args={[0.072, 10, 8]} />
+                <meshStandardMaterial color="#fffdf9" roughness={0.88} />
               </mesh>
             </group>
           ))}
@@ -53,20 +65,25 @@ const HatAndEars: React.FC<{ style: HatStyle; color: string; earsRef: React.RefO
   if (style === 'bear') {
     return (
       <group>
-        <mesh position={[0, 0.1, -0.02]} castShadow>
-          <sphereGeometry args={[0.378, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
-          <meshStandardMaterial color={color} roughness={0.92} />
+        <mesh position={[0, 0.11, -0.02]} castShadow>
+          <sphereGeometry args={[0.386, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.56]} />
+          <meshPhysicalMaterial color={color} roughness={0.9} sheen={0.6} sheenColor="#fff7ec" sheenRoughness={0.8} />
+        </mesh>
+        {/* Sherpa hood rim */}
+        <mesh position={[0, 0.12, -0.015]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.372, 0.058, 10, 22]} />
+          <meshStandardMaterial color="#fff3e2" roughness={0.92} />
         </mesh>
         <group ref={earsRef}>
-          {[-0.24, 0.24].map((ex, idx) => (
-            <group key={idx} position={[ex, 0.42, -0.02]}>
+          {[-0.25, 0.25].map((ex, idx) => (
+            <group key={idx} position={[ex, 0.43, -0.02]}>
               <mesh castShadow>
-                <sphereGeometry args={[0.125, 10, 10]} />
-                <meshStandardMaterial color={color} roughness={0.92} />
+                <sphereGeometry args={[0.135, 14, 12]} />
+                <meshPhysicalMaterial color={color} roughness={0.9} sheen={0.55} sheenColor="#ffffff" />
               </mesh>
-              <mesh position={[0, 0, 0.06]}>
-                <sphereGeometry args={[0.072, 8, 8]} />
-                <meshStandardMaterial color="#fff0dc" roughness={0.92} />
+              <mesh position={[0, -0.005, 0.072]}>
+                <sphereGeometry args={[0.078, 10, 10]} />
+                <meshStandardMaterial color="#fff1dc" roughness={0.9} />
               </mesh>
             </group>
           ))}
@@ -78,16 +95,24 @@ const HatAndEars: React.FC<{ style: HatStyle; color: string; earsRef: React.RefO
   if (style === 'cat') {
     return (
       <group>
-        <mesh position={[0, 0.1, -0.02]} castShadow>
-          <sphereGeometry args={[0.376, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.54]} />
-          <meshStandardMaterial color={color} roughness={0.9} />
+        <mesh position={[0, 0.11, -0.02]} castShadow>
+          <sphereGeometry args={[0.384, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
+          <meshPhysicalMaterial color={color} roughness={0.88} sheen={0.55} sheenColor="#ffffff" />
+        </mesh>
+        <mesh position={[0, 0.12, -0.015]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.37, 0.055, 10, 22]} />
+          <meshStandardMaterial color="#fffdf9" roughness={0.92} />
         </mesh>
         <group ref={earsRef}>
           {[-0.22, 0.22].map((ex, idx) => (
-            <group key={idx} position={[ex, 0.44, -0.02]} rotation={[0, 0, idx === 0 ? 0.24 : -0.24]}>
+            <group key={idx} position={[ex, 0.45, -0.02]} rotation={[0.06, 0, idx === 0 ? 0.24 : -0.24]}>
               <mesh castShadow>
-                <coneGeometry args={[0.12, 0.26, 4]} />
-                <meshStandardMaterial color={color} roughness={0.9} />
+                <coneGeometry args={[0.125, 0.28, 6]} />
+                <meshPhysicalMaterial color={color} roughness={0.88} sheen={0.5} sheenColor="#ffffff" />
+              </mesh>
+              <mesh position={[0, -0.02, 0.058]}>
+                <coneGeometry args={[0.068, 0.17, 5]} />
+                <meshStandardMaterial color="#ffb7c5" roughness={0.88} />
               </mesh>
             </group>
           ))}
@@ -96,20 +121,27 @@ const HatAndEars: React.FC<{ style: HatStyle; color: string; earsRef: React.RefO
     );
   }
 
+  // Classic Cozy Ribbed Knit Beanie with Fluffy Pom-Pom & Earflaps
   return (
     <group>
-      <mesh position={[0, 0.1, -0.02]} castShadow>
-        <sphereGeometry args={[0.378, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56]} />
-        <meshStandardMaterial color={color} roughness={0.9} />
+      <mesh position={[0, 0.11, -0.02]} castShadow>
+        <sphereGeometry args={[0.386, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.57]} />
+        <meshPhysicalMaterial color={color} roughness={0.88} sheen={0.6} sheenColor="#ffffff" sheenRoughness={0.75} />
       </mesh>
-      <mesh position={[0, 0.11, -0.02]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.365, 0.068, 8, 18]} />
-        <meshStandardMaterial color="#fffdf9" roughness={0.95} />
+      {/* Knit crown stripe band */}
+      <mesh position={[0, 0.26, -0.02]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.32, 0.032, 8, 22]} />
+        <meshStandardMaterial color="#fffdf7" roughness={0.9} />
+      </mesh>
+      {/* Thick ribbed cream brim */}
+      <mesh position={[0, 0.115, -0.015]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.372, 0.072, 10, 22]} />
+        <meshPhysicalMaterial color="#fffdf9" roughness={0.94} sheen={0.5} sheenColor="#ffffff" />
       </mesh>
       <group ref={earsRef}>
-        <mesh position={[0, 0.53, -0.04]} castShadow>
-          <sphereGeometry args={[0.115, 10, 10]} />
-          <meshStandardMaterial color="#fffdf9" roughness={0.95} />
+        <mesh position={[0, 0.54, -0.04]} castShadow>
+          <sphereGeometry args={[0.125, 14, 12]} />
+          <meshPhysicalMaterial color="#fffdf9" roughness={0.94} sheen={0.65} sheenColor="#ffffff" />
         </mesh>
       </group>
     </group>
@@ -122,11 +154,11 @@ const CarriedPropMesh: React.FC<{ propType: PropType }> = ({ propType }) => {
       return (
         <group rotation={[0, 0, -0.4]}>
           <mesh rotation={[Math.PI / 2, 0, 0]}>
-            <coneGeometry args={[0.1, 0.42, 8]} />
-            <meshStandardMaterial color="#ff8533" roughness={0.6} />
+            <coneGeometry args={[0.1, 0.42, 10]} />
+            <meshStandardMaterial color="#ff8533" roughness={0.55} />
           </mesh>
           <mesh position={[0, 0, -0.22]}>
-            <sphereGeometry args={[0.07, 6, 6]} />
+            <sphereGeometry args={[0.07, 8, 8]} />
             <meshStandardMaterial color="#52b788" />
           </mesh>
         </group>
@@ -134,22 +166,22 @@ const CarriedPropMesh: React.FC<{ propType: PropType }> = ({ propType }) => {
     case 'branches':
       return (
         <mesh rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.035, 0.045, 0.72, 6]} />
+          <cylinderGeometry args={[0.035, 0.045, 0.72, 8]} />
           <meshStandardMaterial color="#7b5239" roughness={0.9} />
         </mesh>
       );
     case 'bucket':
       return (
         <mesh>
-          <cylinderGeometry args={[0.2, 0.16, 0.3, 10]} />
-          <meshStandardMaterial color="#e65353" roughness={0.5} />
+          <cylinderGeometry args={[0.2, 0.16, 0.3, 12]} />
+          <meshStandardMaterial color="#e65353" roughness={0.45} metalness={0.12} />
         </mesh>
       );
     case 'beanie':
       return (
         <group>
           <mesh>
-            <sphereGeometry args={[0.2, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+            <sphereGeometry args={[0.2, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
             <meshStandardMaterial color="#5da9e9" roughness={0.85} />
           </mesh>
           <mesh position={[0, 0.22, 0]}>
@@ -161,7 +193,7 @@ const CarriedPropMesh: React.FC<{ propType: PropType }> = ({ propType }) => {
     case 'scarf':
       return (
         <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.18, 0.065, 8, 14]} />
+          <torusGeometry args={[0.18, 0.065, 10, 16]} />
           <meshStandardMaterial color="#ef6c6c" roughness={0.85} />
         </mesh>
       );
@@ -174,14 +206,14 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
   const rigRef = useRef<THREE.Group>(null);
   const bodyRef = useRef<THREE.Group>(null);
   const shadowRef = useRef<THREE.Mesh>(null);
-  const leftFootRef = useRef<THREE.Mesh>(null);
-  const rightFootRef = useRef<THREE.Mesh>(null);
+  const leftFootRef = useRef<THREE.Group>(null);
+  const rightFootRef = useRef<THREE.Group>(null);
   const leftArmRef = useRef<THREE.Group>(null);
   const rightArmRef = useRef<THREE.Group>(null);
   const headRef = useRef<THREE.Group>(null);
   const eyesRef = useRef<THREE.Group>(null);
   const earsRef = useRef<THREE.Group>(null);
-  const scarfTailRef = useRef<THREE.Mesh>(null);
+  const scarfTailRef = useRef<THREE.Group>(null);
   const breathRef = useRef<THREE.Mesh>(null);
 
   const smoothPos = useRef(new THREE.Vector3());
@@ -223,11 +255,9 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
     const isCarrying = Boolean(p.carrying);
     const activeEmote = p.emote && p.emote.until > Date.now() ? p.emote.type : null;
 
-    // Velocity-proportional walk cycle phase (smoothly accelerates/decelerates!)
     walkPhase.current += dt * (4.5 + speedRatio * 8.5);
     const wp = walkPhase.current;
 
-    // Banking lean into turns
     let rotDelta = smoothRot.current - prevRot.current;
     while (rotDelta > Math.PI) rotDelta -= Math.PI * 2;
     while (rotDelta < -Math.PI) rotDelta += Math.PI * 2;
@@ -238,13 +268,11 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
     groupRef.current.position.set(smoothPos.current.x, 0, smoothPos.current.z);
     groupRef.current.rotation.y = smoothRot.current;
 
-    // Contact shadow shrinks softly as player hops into the air!
     if (shadowRef.current) {
       const shScale = Math.max(0.55, 1 - smoothPos.current.y * 0.28);
       shadowRef.current.scale.setScalar(shScale);
     }
 
-    // Volume-preserving squash & stretch spring on local character!
     if (rigRef.current) {
       rigRef.current.position.y = smoothPos.current.y;
       if (isLocal) {
@@ -260,7 +288,6 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
       }
     }
 
-    // Expressive body bob, forward push lean & turning bank
     if (bodyRef.current) {
       if (p.sitting) {
         bodyRef.current.position.y += (-0.18 - bodyRef.current.position.y) * (1 - Math.exp(-12 * dt));
@@ -281,7 +308,6 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
       }
     }
 
-    // Waddling / hopping boots
     if (leftFootRef.current && rightFootRef.current) {
       if (p.sitting) {
         leftFootRef.current.position.set(-0.14, 0.14, 0.22);
@@ -291,41 +317,56 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
         rightFootRef.current.position.set(0.15, 0.16, -0.1);
       } else {
         leftFootRef.current.position.set(
-          -0.14,
-          0.12 + Math.max(0, Math.cos(wp)) * 0.09 * speedRatio,
+          -0.145,
+          0.11 + Math.max(0, Math.cos(wp)) * 0.09 * speedRatio,
           Math.sin(wp) * 0.17 * speedRatio
         );
         rightFootRef.current.position.set(
-          0.14,
-          0.12 + Math.max(0, -Math.cos(wp)) * 0.09 * speedRatio,
+          0.145,
+          0.11 + Math.max(0, -Math.cos(wp)) * 0.09 * speedRatio,
           -Math.sin(wp) * 0.17 * speedRatio
         );
       }
     }
 
-    // Smooth blended arm poses
     if (leftArmRef.current && rightArmRef.current) {
-      let lx = 0, lz = 0.22, rx = 0, rz = -0.22;
+      let lx = 0,
+        lz = 0.22,
+        rx = 0,
+        rz = -0.22;
       if (isCarrying) {
-        lx = -1.28; lz = 0.18; rx = -1.28; rz = -0.18;
+        lx = -1.28;
+        lz = 0.18;
+        rx = -1.28;
+        rz = -0.18;
       } else if (isPushing) {
         lx = -1.18 + Math.sin(wp) * 0.12 * speedRatio;
         rx = -1.18 - Math.sin(wp) * 0.12 * speedRatio;
-        lz = -0.08; rz = 0.08;
+        lz = -0.08;
+        rz = 0.08;
       } else if (isAirborne) {
-        lx = -2.1; lz = 0.42; rx = -2.1; rz = -0.42;
+        lx = -2.1;
+        lz = 0.42;
+        rx = -2.1;
+        rz = -0.42;
       } else if (activeEmote === 'wave') {
-        rx = -2.45; rz = -0.35 + Math.sin(t * 14) * 0.38;
+        rx = -2.45;
+        rz = -0.35 + Math.sin(t * 14) * 0.38;
       } else if (activeEmote === 'cheer') {
-        lx = -2.65; lz = 0.32; rx = -2.65; rz = -0.32;
+        lx = -2.65;
+        lz = 0.32;
+        rx = -2.65;
+        rz = -0.32;
       } else if (activeEmote === 'clap') {
-        lx = -1.0; rx = -1.0;
+        lx = -1.0;
+        rx = -1.0;
         lz = -0.35 + Math.abs(Math.sin(t * 14)) * 0.32;
         rz = 0.35 - Math.abs(Math.sin(t * 14)) * 0.32;
       } else {
         lx = -Math.sin(wp) * 0.62 * speedRatio;
         rx = Math.sin(wp) * 0.62 * speedRatio;
-        lz = 0.2; rz = -0.2;
+        lz = 0.2;
+        rz = -0.2;
       }
       const k = 1 - Math.exp(-15 * dt);
       leftArmRef.current.rotation.x += (lx - leftArmRef.current.rotation.x) * k;
@@ -338,23 +379,21 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
       headRef.current.rotation.z = Math.sin(t * 2.2) * 0.03 - bankRoll.current * 0.4;
     }
 
-    // Secondary bouncy motion on ears & scarf tail!
     if (earsRef.current) {
       earsRef.current.rotation.x = -speedRatio * 0.24 - Math.sin(wp) * 0.08 * speedRatio;
     }
     if (scarfTailRef.current) {
-      scarfTailRef.current.rotation.x = 0.16 + speedRatio * 0.45 + Math.sin(wp * 1.2) * 0.12 * speedRatio;
+      scarfTailRef.current.rotation.x = 0.14 + speedRatio * 0.52 + Math.sin(wp * 1.2) * 0.13 * speedRatio;
     }
 
-    // Cozy cold winter breath vapor puff every 2.8s
     if (breathRef.current) {
       const cycle = (t + (playerId.charCodeAt(0) % 7) * 0.35) % 2.8;
       if (cycle < 0.75) {
         const prog = cycle / 0.75;
         breathRef.current.visible = true;
-        breathRef.current.position.set(0, -0.08 + prog * 0.16, 0.42 + prog * 0.32);
+        breathRef.current.position.set(0, -0.07 + prog * 0.16, 0.42 + prog * 0.32);
         breathRef.current.scale.setScalar(0.035 + prog * 0.065);
-        (breathRef.current.material as THREE.MeshBasicMaterial).opacity = (1 - prog) * 0.38;
+        (breathRef.current.material as THREE.MeshBasicMaterial).opacity = (1 - prog) * 0.36;
       } else {
         breathRef.current.visible = false;
       }
@@ -376,126 +415,238 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
 
   return (
     <group ref={groupRef}>
+      {/* Soft grounded contact shadow */}
       <mesh ref={shadowRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.024, 0]}>
-        <circleGeometry args={[0.45, 16]} />
-        <meshBasicMaterial color="#7e9bb8" transparent opacity={0.35} />
+        <circleGeometry args={[0.48, 20]} />
+        <meshBasicMaterial color="#6e8ca8" transparent opacity={0.34} depthWrite={false} />
       </mesh>
 
       {isLocal && !photoMode && (
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0.56]}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0.58]}>
           <coneGeometry args={[0.12, 0.2, 3]} />
           <meshBasicMaterial color="#3ec495" transparent opacity={0.78} />
         </mesh>
       )}
 
       <group ref={rigRef}>
-        <mesh ref={leftFootRef} position={[-0.14, 0.12, 0]} castShadow>
-          <sphereGeometry args={[0.135, 10, 8]} />
-          <meshStandardMaterial color="#6e4b3a" roughness={0.85} />
-        </mesh>
-        <mesh ref={rightFootRef} position={[0.14, 0.12, 0]} castShadow>
-          <sphereGeometry args={[0.135, 10, 8]} />
-          <meshStandardMaterial color="#6e4b3a" roughness={0.85} />
-        </mesh>
-
-        <group ref={bodyRef}>
-          <mesh position={[0, 0.52, 0]} castShadow>
-            <cylinderGeometry args={[0.25, 0.36, 0.64, 16]} />
-            <meshStandardMaterial color={appearance.coatColor} roughness={0.85} />
-          </mesh>
-          {[0.58, 0.42].map((by, i) => (
-            <mesh key={i} position={[0, by, 0.3]}>
-              <sphereGeometry args={[0.035, 6, 6]} />
-              <meshStandardMaterial color="#7b5a42" roughness={0.7} />
+        {/* Fur-trimmed Laced Snow Boots with dark soles */}
+        {[
+          { ref: leftFootRef, x: -0.145 },
+          { ref: rightFootRef, x: 0.145 },
+        ].map((boot, idx) => (
+          <group key={idx} ref={boot.ref} position={[boot.x, 0.11, 0]}>
+            {/* Rubber tread sole */}
+            <mesh position={[0, -0.085, 0.02]} castShadow>
+              <cylinderGeometry args={[0.115, 0.12, 0.045, 12]} />
+              <meshStandardMaterial color="#3e2d24" roughness={0.92} />
             </mesh>
-          ))}
-          <mesh position={[0, 0.24, 0]} rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[0.34, 0.062, 8, 16]} />
-            <meshStandardMaterial color="#ffffff" roughness={0.92} />
-          </mesh>
-          <mesh position={[0, 0.56, -0.32]} castShadow>
-            <boxGeometry args={[0.34, 0.34, 0.16]} />
-            <meshStandardMaterial color="#b97a52" roughness={0.88} />
-          </mesh>
-          <mesh position={[0, 0.64, -0.39]}>
-            <boxGeometry args={[0.14, 0.07, 0.04]} />
-            <meshStandardMaterial color="#f2c94c" roughness={0.5} />
-          </mesh>
-
-          <mesh position={[0, 0.82, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-            <torusGeometry args={[0.24, 0.088, 8, 16]} />
-            <meshStandardMaterial color={appearance.scarfColor} roughness={0.85} />
-          </mesh>
-          <mesh ref={scarfTailRef} position={[0.16, 0.66, 0.2]} rotation={[0.15, 0, -0.15]} castShadow>
-            <boxGeometry args={[0.12, 0.3, 0.06]} />
-            <meshStandardMaterial color={appearance.scarfColor} roughness={0.85} />
-          </mesh>
-
-          <group ref={leftArmRef} position={[-0.31, 0.72, 0]}>
-            <mesh position={[0, -0.14, 0]} castShadow>
-              <capsuleGeometry args={[0.085, 0.2, 6, 8]} />
-              <meshStandardMaterial color={appearance.coatColor} roughness={0.85} />
+            {/* Warm leather snow boot */}
+            <mesh position={[0, -0.01, 0.02]} scale={[0.92, 0.88, 1.18]} castShadow>
+              <sphereGeometry args={[0.122, 12, 10]} />
+              <meshStandardMaterial color="#7a4f38" roughness={0.78} />
             </mesh>
-            <mesh position={[0, -0.28, 0]}>
-              <sphereGeometry args={[0.095, 8, 8]} />
-              <meshStandardMaterial color={appearance.hatColor} roughness={0.85} />
+            {/* Plush cream fur ankle cuff */}
+            <mesh position={[0, 0.075, 0]} rotation={[Math.PI / 2, 0, 0]}>
+              <torusGeometry args={[0.095, 0.036, 8, 14]} />
+              <meshStandardMaterial color="#fff9ef" roughness={0.95} />
             </mesh>
           </group>
-          <group ref={rightArmRef} position={[0.31, 0.72, 0]}>
-            <mesh position={[0, -0.14, 0]} castShadow>
-              <capsuleGeometry args={[0.085, 0.2, 6, 8]} />
-              <meshStandardMaterial color={appearance.coatColor} roughness={0.85} />
+        ))}
+
+        <group ref={bodyRef}>
+          {/* Cozy Quilted Puffer Winter Coat with plush fabric sheen */}
+          <mesh position={[0, 0.52, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[0.255, 0.375, 0.65, 22]} />
+            <meshPhysicalMaterial
+              color={appearance.coatColor}
+              roughness={0.82}
+              sheen={0.55}
+              sheenColor="#ffffff"
+              sheenRoughness={0.72}
+            />
+          </mesh>
+
+          {/* Subtle quilted puffer seams */}
+          {[0.4, 0.6].map((qy, i) => (
+            <mesh key={i} position={[0, qy, 0]} rotation={[Math.PI / 2, 0, 0]}>
+              <torusGeometry args={[0.33 - i * 0.035, 0.018, 6, 22]} />
+              <meshStandardMaterial color={appearance.coatColor} roughness={0.92} />
             </mesh>
-            <mesh position={[0, -0.28, 0]}>
-              <sphereGeometry args={[0.095, 8, 8]} />
-              <meshStandardMaterial color={appearance.hatColor} roughness={0.85} />
+          ))}
+
+          {/* Wooden duffle toggle buttons + cord loops */}
+          {[0.61, 0.45, 0.31].map((by, i) => (
+            <group key={i} position={[0, by, 0.305 + i * 0.02]}>
+              <mesh rotation={[0, 0, Math.PI / 2]}>
+                <capsuleGeometry args={[0.018, 0.065, 4, 8]} />
+                <meshStandardMaterial color="#7c5236" roughness={0.68} />
+              </mesh>
+              <mesh position={[0, 0, -0.012]}>
+                <boxGeometry args={[0.14, 0.018, 0.016]} />
+                <meshStandardMaterial color="#b99a7c" roughness={0.85} />
+              </mesh>
+            </group>
+          ))}
+
+          {/* Fluffy white sherpa coat hem trim */}
+          <mesh position={[0, 0.23, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.352, 0.064, 10, 22]} />
+            <meshPhysicalMaterial color="#fffdf9" roughness={0.92} sheen={0.5} sheenColor="#ffffff" />
+          </mesh>
+
+          {/* Detailed Adventurer Leather Backpack with top flap, straps & brass buckle */}
+          <group position={[0, 0.55, -0.32]}>
+            <mesh castShadow>
+              <boxGeometry args={[0.36, 0.36, 0.17]} />
+              <meshStandardMaterial color="#b4754d" roughness={0.84} />
+            </mesh>
+            {/* Rounded top flap */}
+            <mesh position={[0, 0.16, 0.01]} rotation={[0, 0, Math.PI / 2]} castShadow>
+              <capsuleGeometry args={[0.088, 0.22, 6, 10]} />
+              <meshStandardMaterial color="#9c603d" roughness={0.82} />
+            </mesh>
+            {/* Brass buckle clasp */}
+            <mesh position={[0, 0.06, -0.095]}>
+              <boxGeometry args={[0.11, 0.075, 0.032]} />
+              <meshStandardMaterial color="#f5ca4c" roughness={0.35} metalness={0.45} />
+            </mesh>
+            {/* Front pocket */}
+            <mesh position={[0, -0.07, -0.082]}>
+              <boxGeometry args={[0.25, 0.14, 0.04]} />
+              <meshStandardMaterial color="#c4855b" roughness={0.86} />
+            </mesh>
+          </group>
+
+          {/* Plush Knit Scarf Collar + Striped Fluttering Tail */}
+          <mesh position={[0, 0.82, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <torusGeometry args={[0.245, 0.092, 10, 22]} />
+            <meshPhysicalMaterial
+              color={appearance.scarfColor}
+              roughness={0.86}
+              sheen={0.55}
+              sheenColor="#ffffff"
+            />
+          </mesh>
+          <group ref={scarfTailRef} position={[0.16, 0.74, 0.21]} rotation={[0.15, 0, -0.14]}>
+            <mesh position={[0, -0.12, 0]} castShadow>
+              <boxGeometry args={[0.125, 0.31, 0.056]} />
+              <meshPhysicalMaterial color={appearance.scarfColor} roughness={0.86} sheen={0.5} sheenColor="#ffffff" />
+            </mesh>
+            {/* Cream knit stripe near scarf tip */}
+            <mesh position={[0, -0.21, 0.002]}>
+              <boxGeometry args={[0.128, 0.045, 0.058]} />
+              <meshStandardMaterial color="#fff9eb" roughness={0.9} />
+            </mesh>
+            {/* Cute tassel fringe */}
+            {[-0.04, 0, 0.04].map((fx, i) => (
+              <mesh key={i} position={[fx, -0.295, 0]}>
+                <cylinderGeometry args={[0.012, 0.012, 0.06, 6]} />
+                <meshStandardMaterial color="#fff9eb" roughness={0.9} />
+              </mesh>
+            ))}
+          </group>
+
+          {/* Cozy Sleeves + Fluffy White Cuffs + Mittens */}
+          <group ref={leftArmRef} position={[-0.315, 0.72, 0]}>
+            <mesh position={[0, -0.13, 0]} castShadow>
+              <capsuleGeometry args={[0.092, 0.19, 8, 12]} />
+              <meshPhysicalMaterial color={appearance.coatColor} roughness={0.82} sheen={0.5} sheenColor="#ffffff" />
+            </mesh>
+            <mesh position={[0, -0.23, 0]} rotation={[Math.PI / 2, 0, 0]}>
+              <torusGeometry args={[0.088, 0.028, 8, 14]} />
+              <meshStandardMaterial color="#fffdf9" roughness={0.94} />
+            </mesh>
+            <mesh position={[0, -0.295, 0]} castShadow>
+              <sphereGeometry args={[0.1, 12, 10]} />
+              <meshPhysicalMaterial color={appearance.hatColor} roughness={0.86} sheen={0.5} sheenColor="#ffffff" />
+            </mesh>
+          </group>
+
+          <group ref={rightArmRef} position={[0.315, 0.72, 0]}>
+            <mesh position={[0, -0.13, 0]} castShadow>
+              <capsuleGeometry args={[0.092, 0.19, 8, 12]} />
+              <meshPhysicalMaterial color={appearance.coatColor} roughness={0.82} sheen={0.5} sheenColor="#ffffff" />
+            </mesh>
+            <mesh position={[0, -0.23, 0]} rotation={[Math.PI / 2, 0, 0]}>
+              <torusGeometry args={[0.088, 0.028, 8, 14]} />
+              <meshStandardMaterial color="#fffdf9" roughness={0.94} />
+            </mesh>
+            <mesh position={[0, -0.295, 0]} castShadow>
+              <sphereGeometry args={[0.1, 12, 10]} />
+              <meshPhysicalMaterial color={appearance.hatColor} roughness={0.86} sheen={0.5} sheenColor="#ffffff" />
             </mesh>
             {activeEmote === 'cocoa' && (
-              <mesh position={[0, -0.28, 0.16]}>
-                <cylinderGeometry args={[0.08, 0.07, 0.14, 10]} />
-                <meshStandardMaterial color="#e76f51" />
+              <mesh position={[0, -0.29, 0.16]}>
+                <cylinderGeometry args={[0.08, 0.07, 0.14, 12]} />
+                <meshStandardMaterial color="#e76f51" roughness={0.45} />
               </mesh>
             )}
           </group>
 
-          <group ref={headRef} position={[0, 1.16, 0]}>
-            <mesh castShadow>
-              <sphereGeometry args={[0.365, 18, 16]} />
-              <meshStandardMaterial color={appearance.skinColor} roughness={0.8} />
+          {/* Expressive Animal Crossing Head */}
+          <group ref={headRef} position={[0, 1.17, 0]}>
+            <mesh castShadow receiveShadow>
+              <sphereGeometry args={[0.368, 24, 20]} />
+              <meshStandardMaterial color={appearance.skinColor} roughness={0.76} />
             </mesh>
 
+            {/* Cozy soft hair bangs peeking gently beneath hat rim */}
+            <mesh position={[0, 0.16, 0.25]} rotation={[0.45, 0, 0]} scale={[1.1, 0.55, 0.7]}>
+              <sphereGeometry args={[0.16, 12, 8]} />
+              <meshStandardMaterial color="#573d2c" roughness={0.88} />
+            </mesh>
+            {[-0.22, 0.22].map((hx, i) => (
+              <mesh key={i} position={[hx, 0.08, 0.18]} scale={[0.55, 0.85, 0.6]}>
+                <sphereGeometry args={[0.13, 10, 8]} />
+                <meshStandardMaterial color="#573d2c" roughness={0.88} />
+              </mesh>
+            ))}
+
+            {/* Glossy Animated Blinking Eyes with double catchlights */}
             <group ref={eyesRef}>
               {[-0.125, 0.125].map((ex, i) => (
-                <group key={i} position={[ex, 0.025, 0.325]}>
-                  <mesh>
-                    <sphereGeometry args={[0.048, 8, 8]} />
-                    <meshStandardMaterial color="#2b2421" roughness={0.18} />
+                <group key={i} position={[ex, 0.02, 0.328]}>
+                  <mesh scale={[0.92, 1.12, 0.8]}>
+                    <sphereGeometry args={[0.05, 12, 10]} />
+                    <meshStandardMaterial color="#271f1c" roughness={0.14} metalness={0.05} />
                   </mesh>
-                  <mesh position={[0.015, 0.016, 0.038]}>
-                    <sphereGeometry args={[0.014, 6, 6]} />
+                  <mesh position={[0.016, 0.02, 0.036]}>
+                    <sphereGeometry args={[0.016, 8, 8]} />
+                    <meshBasicMaterial color="#ffffff" />
+                  </mesh>
+                  <mesh position={[-0.012, -0.014, 0.036]}>
+                    <sphereGeometry args={[0.008, 6, 6]} />
                     <meshBasicMaterial color="#ffffff" />
                   </mesh>
                 </group>
               ))}
             </group>
 
-            <mesh position={[0, -0.02, 0.36]}>
-              <sphereGeometry args={[0.032, 6, 6]} />
-              <meshStandardMaterial color="#f2a68d" roughness={0.75} />
+            {/* Cute rosy button nose */}
+            <mesh position={[0, -0.025, 0.365]}>
+              <sphereGeometry args={[0.032, 8, 8]} />
+              <meshStandardMaterial color="#f2a288" roughness={0.7} />
             </mesh>
 
-            <mesh position={[-0.215, -0.055, 0.27]}>
-              <sphereGeometry args={[0.058, 8, 8]} />
-              <meshBasicMaterial color="#ff99a8" transparent opacity={0.62} />
+            {/* Cheerful tiny curved smile */}
+            <mesh position={[0, -0.09, 0.345]} rotation={[0.15, 0, Math.PI]}>
+              <torusGeometry args={[0.044, 0.011, 6, 12, Math.PI * 0.85]} />
+              <meshStandardMaterial color="#8f5048" roughness={0.8} />
             </mesh>
-            <mesh position={[0.215, -0.055, 0.27]}>
-              <sphereGeometry args={[0.058, 8, 8]} />
-              <meshBasicMaterial color="#ff99a8" transparent opacity={0.62} />
+
+            {/* Soft warm winter blush cheeks */}
+            <mesh position={[-0.215, -0.055, 0.275]}>
+              <sphereGeometry args={[0.06, 10, 8]} />
+              <meshBasicMaterial color="#ff93a4" transparent opacity={0.58} />
+            </mesh>
+            <mesh position={[0.215, -0.055, 0.275]}>
+              <sphereGeometry args={[0.06, 10, 8]} />
+              <meshBasicMaterial color="#ff93a4" transparent opacity={0.58} />
             </mesh>
 
             {/* Winter Breath Vapor Puff */}
             <mesh ref={breathRef} visible={false}>
-              <sphereGeometry args={[1, 7, 7]} />
+              <sphereGeometry args={[1, 8, 8]} />
               <meshBasicMaterial color="#ffffff" transparent opacity={0.35} />
             </mesh>
 
@@ -520,7 +671,7 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
               )}
               {carrying.kind === 'snowball' && (
                 <mesh castShadow>
-                  <sphereGeometry args={[Math.min(0.28, carrying.radius), 12, 10]} />
+                  <sphereGeometry args={[Math.min(0.28, carrying.radius), 14, 12]} />
                   <meshStandardMaterial color="#ffffff" roughness={0.78} />
                 </mesh>
               )}
@@ -531,7 +682,7 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
 
         {!photoMode && (
           <Html
-            position={[0, 2.08, 0]}
+            position={[0, 2.12, 0]}
             center
             distanceFactor={13}
             zIndexRange={[1, 8]}

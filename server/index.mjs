@@ -265,8 +265,8 @@ const server = http.createServer(app);
 const io = new Server(server, {
   path: '/socket.io',
   cors: { origin: '*' },
-  pingInterval: 20000,
-  pingTimeout: 20000,
+  pingInterval: 25000,
+  pingTimeout: 60000,
 });
 
 // Support BOTH Traefik-stripped (/socket.io) AND unstripped (/snowtown/socket.io) identically!
@@ -278,12 +278,13 @@ const stripSocketPrefix = (req) => {
 server.prependListener('request', stripSocketPrefix);
 server.prependListener('upgrade', stripSocketPrefix);
 
-function serializeSnapshot(room, playerInviteToken) {
+function serializeSnapshot(room, playerInviteToken, isReconnect = false) {
   return {
     roomCode: room.roomCode,
     inviteToken: playerInviteToken,
     hostName: room.hostName,
     networkMode: room.networkMode,
+    isReconnect,
     onlineServerPlayers: countOpenServerPlayers(),
     maxServerPlayers: MAX_OPEN_PLAYERS,
     timeOfDay: room.timeOfDay,
@@ -323,21 +324,22 @@ function removeFromQueue(socketId) {
   }
 }
 
-function admitPlayerIntoRoom(socket, room, { name, appearance }, setCurrentCode) {
+function admitPlayerIntoRoom(socket, room, { name, appearance, isReconnect = false, resumeState = null }, setCurrentCode) {
   setCurrentCode(room.roomCode);
   socket.join(room.roomCode);
 
   const spawnAngle = Math.random() * Math.PI * 2;
+  const hasResume = isReconnect && resumeState && typeof resumeState.x === 'number' && typeof resumeState.z === 'number';
   const player = {
     id: socket.id,
     name: (name || '눈토끼').slice(0, 14),
-    x: Math.cos(spawnAngle) * 6.4,
-    y: 0,
-    z: Math.sin(spawnAngle) * 6.4,
-    rotY: Math.PI,
+    x: hasResume ? resumeState.x : Math.cos(spawnAngle) * 6.4,
+    y: hasResume && typeof resumeState.y === 'number' ? resumeState.y : 0,
+    z: hasResume ? resumeState.z : Math.sin(spawnAngle) * 6.4,
+    rotY: hasResume && typeof resumeState.rotY === 'number' ? resumeState.rotY : Math.PI,
     speed: 0,
     appearance: { hatStyle: 'bunny', ...appearance },
-    carrying: null,
+    carrying: hasResume ? resumeState.carrying || null : null,
     pushingSnowballId: null,
     emote: null,
     chat: null,
@@ -348,8 +350,12 @@ function admitPlayerIntoRoom(socket, room, { name, appearance }, setCurrentCode)
   // Issue a personalized invite ticket so this player can tap [공유하기] anytime to invite friends!
   const myInviteToken = makeInviteToken(room.roomCode, player.name, room.networkMode);
 
-  socket.emit('room:snapshot', serializeSnapshot(room, myInviteToken));
-  socket.to(room.roomCode).emit('player:joined', player);
+  socket.emit('room:snapshot', serializeSnapshot(room, myInviteToken, Boolean(isReconnect)));
+  if (!isReconnect) {
+    socket.to(room.roomCode).emit('player:joined', player);
+  } else {
+    socket.to(room.roomCode).emit('player:updated', player);
+  }
   broadcastServerCapacity();
 }
 
@@ -362,7 +368,7 @@ function tryPromoteQueue() {
   broadcastServerCapacity();
 }
 
-// Gentle server-side melting tick for all active rooms
+// Very gentle server-side melting tick for all active rooms (snowmen stay proudly on leaderboard!)
 setInterval(() => {
   const now = Date.now();
   for (const [code, room] of rooms.entries()) {
@@ -371,8 +377,8 @@ setInterval(() => {
     for (let i = room.snowballs.length - 1; i >= 0; i--) {
       const b = room.snowballs[i];
       const idleSec = (now - (b.lastRolledAt || b.updatedAt)) / 1000;
-      if (idleSec > 6 && (!b.pushers || b.pushers.length === 0)) {
-        b.radius -= 0.014;
+      if (idleSec > 60 && (!b.pushers || b.pushers.length === 0)) {
+        b.radius -= 0.0016;
         if (b.radius < 0.16) {
           room.snowballs.splice(i, 1);
           io.to(code).emit('snowball:removed', { id: b.id });
@@ -384,7 +390,7 @@ setInterval(() => {
 
     for (let i = room.snowmen.length - 1; i >= 0; i--) {
       const sm = room.snowmen[i];
-      sm.meltScale = (sm.meltScale ?? 1.0) - 0.0028;
+      sm.meltScale = (sm.meltScale ?? 1.0) - 0.00028;
       if (sm.meltScale < 0.36) {
         room.snowmen.splice(i, 1);
         io.to(code).emit('snowman:removed', { id: sm.id });
@@ -408,6 +414,9 @@ io.on('connection', (socket) => {
     const {
       networkMode = 'server', // 'server' | 'local'
       inviteToken = '',
+      roomCode: requestedRoomCode = '',
+      isReconnect = false,
+      resumeState = null,
       name = '눈토끼',
       appearance = {},
     } = payload;
@@ -417,26 +426,33 @@ io.on('connection', (socket) => {
 
     let targetRoom = null;
 
-    if (cleanToken) {
+    if (isReconnect && requestedRoomCode && rooms.has(requestedRoomCode)) {
+      targetRoom = rooms.get(requestedRoomCode);
+    } else if (cleanToken) {
       const inv = invites.get(cleanToken);
       if (!inv) {
-        socket.emit('room:error', {
-          code: 'INVALID_INVITE',
-          message: '만료되었거나 잘못된 초대장이에요. 새 초대장을 받거나 오픈 서버로 입장해 보세요!',
-        });
-        return;
+        if (isReconnect) {
+          targetRoom = networkMode === 'local' ? getOrCreateNetworkRoom(clientIp) : getOrCreateOpenRoom();
+        } else {
+          socket.emit('room:error', {
+            code: 'INVALID_INVITE',
+            message: '만료되었거나 잘못된 초대장이에요. 새 초대장을 받거나 오픈 서버로 입장해 보세요!',
+          });
+          return;
+        }
+      } else {
+        targetRoom =
+          rooms.get(inv.roomCode) ||
+          (inv.networkMode === 'server' ? getOrCreateOpenRoom() : getOrCreateNetworkRoom(clientIp));
       }
-      targetRoom =
-        rooms.get(inv.roomCode) ||
-        (inv.networkMode === 'server' ? getOrCreateOpenRoom() : getOrCreateNetworkRoom(clientIp));
     } else if (networkMode === 'local') {
       targetRoom = getOrCreateNetworkRoom(clientIp);
     } else {
       targetRoom = getOrCreateOpenRoom();
     }
 
-    // Enforce 30-player cap + live queue on Open Server!
-    if (targetRoom.networkMode === 'server' && countOpenServerPlayers() >= MAX_OPEN_PLAYERS) {
+    // Enforce 30-player cap + live queue on Open Server (skip queue on silent in-game reconnect!)
+    if (!isReconnect && targetRoom.networkMode === 'server' && countOpenServerPlayers() >= MAX_OPEN_PLAYERS) {
       removeFromQueue(socket.id);
       openQueue.push({
         socketId: socket.id,
@@ -450,7 +466,12 @@ io.on('connection', (socket) => {
       return;
     }
 
-    admitPlayerIntoRoom(socket, targetRoom, { name: cleanName, appearance }, setCurrentCode);
+    admitPlayerIntoRoom(
+      socket,
+      targetRoom,
+      { name: cleanName, appearance, isReconnect: Boolean(isReconnect), resumeState },
+      setCurrentCode
+    );
   });
 
   socket.on('queue:leave', () => {

@@ -106,49 +106,111 @@ export const COTTAGES: CottageLandmark[] = [
   },
 ];
 
-// Deterministic scenic pine & cedar trees around the huge 50m island, leaving giant open meadows!
+export interface HighwayBillboardSpec {
+  id: string;
+  x: number;
+  z: number;
+  rotY: number;
+  badge: string;
+  headline: string;
+  subline: string;
+  cta: string;
+  bgFrom: string;
+  bgTo: string;
+  accent: string;
+  textColor: string;
+  /** Optional custom banner image URL (16:8 / 2:1 aspect ratio) to replace canvas ad */
+  imageUrl?: string;
+}
+
+// 4 Giant Highway-Style LED Billboards framing the open winter village!
+export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
+  {
+    id: 'billboard-ne',
+    x: 13.5,
+    z: -21.5,
+    rotY: -0.45,
+    badge: 'AD · PREMIUM LED',
+    headline: '스노우타운 대형 광고판',
+    subline: '겨울 마을 메인 대로 · 브랜드 광고 입점 문의',
+    cta: 'select.uxo.kr/snowtown',
+    bgFrom: '#10254a',
+    bgTo: '#1f4e8c',
+    accent: '#42e3b4',
+    textColor: '#ffffff',
+  },
+  {
+    id: 'billboard-nw',
+    x: -22.0,
+    z: -15.5,
+    rotY: 0.72,
+    badge: '이글루 분양 안내',
+    headline: '프리미엄 이글루 타운',
+    subline: '6종 눈블록 무제한 · 자유 각도 시공 지원',
+    cta: '지금 바로 눈 굴리기 →',
+    bgFrom: '#185449',
+    bgTo: '#2d8b70',
+    accent: '#ffd866',
+    textColor: '#ffffff',
+  },
+  {
+    id: 'billboard-sw',
+    x: -14.5,
+    z: 21.5,
+    rotY: 2.58,
+    badge: 'WINTER CAFE · 24H',
+    headline: '눈토끼 수제 핫초코',
+    subline: '마시멜로 듬뿍! 모닥불 광장 바로 앞',
+    cta: '따뜻한 휴식 · 0원 무료',
+    bgFrom: '#7c2b2b',
+    bgTo: '#c8553d',
+    accent: '#ffe38f',
+    textColor: '#fffdf7',
+  },
+  {
+    id: 'billboard-se',
+    x: 22.5,
+    z: 3.5,
+    rotY: -1.68,
+    badge: 'SNOWMAN RANKING',
+    headline: '초대형 눈사람 챌린지',
+    subline: '친구와 같이 굴려 TOP 5 랭킹 1위에 도전!',
+    cta: '실시간 순위 집계 중 ★',
+    bgFrom: '#233569',
+    bgTo: '#57459c',
+    accent: '#7ce8ff',
+    textColor: '#ffffff',
+  },
+];
+
+// Lighter, airier pine & cedar groves — open snow meadows for giant snowmen, igloos & billboard sightlines!
 export const TREES: TreeObstacle[] = (() => {
   const list: TreeObstacle[] = [];
-  // Outer forest ring
-  const outerCount = 34;
+  // Outer forest ring (reduced from 34 -> 14 for spacious horizon views)
+  const outerCount = 14;
   for (let i = 0; i < outerCount; i++) {
-    const a = (i / outerCount) * Math.PI * 2 + (i % 2) * 0.04;
-    const r = 40.5 + ((i * 7) % 6) * 0.9;
+    const a = (i / outerCount) * Math.PI * 2 + (i % 2) * 0.08;
+    const r = 42.5 + ((i * 7) % 4) * 1.1;
     list.push({
       id: `to-${i}`,
       x: Math.cos(a) * r,
       z: Math.sin(a) * r,
-      scale: 1.05 + ((i * 13) % 5) * 0.12,
+      scale: 1.08 + ((i * 13) % 4) * 0.12,
       radius: 1.05,
       variant: i % 3 === 0 ? 'cedar' : 'pine',
     });
   }
 
-  // Mid-island scenic clusters (carefully placed outside cottages, ponds, and big snow meadows!)
+  // Selective scenic accent trees (reduced from 22 -> 8 so meadows stay wide & uncluttered)
   const accents: Array<[number, number, number, 'pine' | 'cedar']> = [
-    [-21, -21, 1.25, 'pine'],
-    [-16, -27, 1.05, 'cedar'],
-    [-3, -29, 1.2, 'pine'],
-    [7, -27, 1.15, 'cedar'],
-    [16, -25, 1.3, 'pine'],
-    [29, -19, 1.1, 'pine'],
-    [32, -7, 1.2, 'cedar'],
-    [31, 4, 1.15, 'pine'],
-    [28, 22, 1.25, 'cedar'],
-    [16, 29, 1.15, 'pine'],
-    [5, 31, 1.2, 'cedar'],
-    [-8, 30, 1.1, 'pine'],
-    [-19, 28, 1.25, 'pine'],
-    [-31, 16, 1.1, 'cedar'],
-    [-34, 4, 1.2, 'pine'],
-    [-32, -13, 1.15, 'cedar'],
-    // Interior village framing trees
-    [-17, -11, 0.95, 'pine'],
-    [-19, 6, 1.0, 'cedar'],
-    [14, 12, 0.96, 'pine'],
-    [5, -16, 0.92, 'cedar'],
-    [-5, 19, 0.98, 'pine'],
-    [26, -2, 0.95, 'cedar'],
+    [-19, -25, 1.18, 'pine'],
+    [2, -29, 1.15, 'cedar'],
+    [31, -18, 1.15, 'pine'],
+    [31, 18, 1.2, 'cedar'],
+    [10, 30, 1.12, 'pine'],
+    [-25, 25, 1.2, 'pine'],
+    [-34, 3, 1.15, 'cedar'],
+    [-31, -15, 1.1, 'pine'],
   ];
 
   accents.forEach(([x, z, scale, variant], i) => {
@@ -190,6 +252,64 @@ export const FENCES: FenceSegment[] = [
   { x: -23.6, z: -7.4, rotY: 1.4 },
   { x: 19.5, z: 18.2, rotY: -0.75 },
   { x: 20.9, z: 17.0, rotY: -0.75 },
+];
+
+export interface WinterBush {
+  x: number;
+  z: number;
+  scale: number;
+  hasBerries: boolean;
+}
+
+export const WINTER_BUSHES: WinterBush[] = [
+  { x: -14.2, z: -23.0, scale: 1.05, hasBerries: true },
+  { x: -8.6, z: -23.4, scale: 0.92, hasBerries: true },
+  { x: -26.2, z: -1.4, scale: 1.0, hasBerries: true },
+  { x: -26.0, z: -7.6, scale: 0.88, hasBerries: false },
+  { x: 21.8, z: 16.5, scale: 1.02, hasBerries: true },
+  { x: 26.8, z: 12.2, scale: 0.9, hasBerries: true },
+  { x: 7.4, z: -3.2, scale: 0.85, hasBerries: true },
+  { x: 14.5, z: -8.6, scale: 0.94, hasBerries: false },
+  { x: -6.4, z: 5.4, scale: 0.86, hasBerries: true },
+  { x: 6.2, z: -5.2, scale: 0.82, hasBerries: true },
+  { x: -17.5, z: 14.5, scale: 0.95, hasBerries: true },
+  { x: 12.0, z: 14.8, scale: 0.9, hasBerries: false },
+  { x: -2.6, z: -15.8, scale: 0.88, hasBerries: true },
+  { x: 3.4, z: 16.2, scale: 0.92, hasBerries: true },
+];
+
+export interface SnowLantern {
+  x: number;
+  z: number;
+}
+
+export const SNOW_LANTERNS: SnowLantern[] = [
+  { x: -7.8, z: -14.2 },
+  { x: -16.8, z: -0.8 },
+  { x: 9.2, z: 6.2 },
+  { x: 14.2, z: -3.4 },
+  { x: -3.2, z: 12.8 },
+  { x: -18.0, z: 17.5 },
+];
+
+export interface SnowDrift {
+  x: number;
+  z: number;
+  sx: number;
+  sy: number;
+  sz: number;
+  rotY: number;
+}
+
+export const SNOW_DRIFTS: SnowDrift[] = [
+  { x: -18.5, z: -19.5, sx: 2.8, sy: 0.45, sz: 1.7, rotY: 0.4 },
+  { x: 8.5, z: -21.5, sx: 3.2, sy: 0.52, sz: 1.9, rotY: -0.3 },
+  { x: 28.5, z: -15.0, sx: 3.4, sy: 0.55, sz: 2.1, rotY: 0.9 },
+  { x: 29.0, z: 3.5, sx: 2.9, sy: 0.48, sz: 1.8, rotY: 1.2 },
+  { x: 14.5, z: 24.5, sx: 3.6, sy: 0.54, sz: 2.0, rotY: -0.6 },
+  { x: -11.5, z: 25.5, sx: 3.2, sy: 0.5, sz: 1.9, rotY: 0.25 },
+  { x: -29.5, z: 11.5, sx: 3.1, sy: 0.48, sz: 1.8, rotY: 1.1 },
+  { x: -31.0, z: -12.0, sx: 3.5, sy: 0.56, sz: 2.0, rotY: -0.8 },
 ];
 
 // Curving Animal Crossing stepping stone paths radiating to all districts

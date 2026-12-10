@@ -74,6 +74,7 @@ interface GameContextValue {
   props: WorldPropItem[];
   thrownSnowballs: ThrownSnowball[];
   contextAction: ContextAction;
+  nearbyPlacedBlockId: string | null;
   toasts: ToastMessage[];
   photoMode: boolean;
   carveModalBallId: string | null;
@@ -88,6 +89,7 @@ interface GameContextValue {
 
   joyRef: React.MutableRefObject<JoyInput>;
   cameraYawRef: React.MutableRefObject<number>;
+  cameraPitchRef: React.MutableRefObject<number>;
   cameraZoomRef: React.MutableRefObject<number>;
   localPlayerRef: React.MutableRefObject<PlayerState>;
   snowballsRef: React.MutableRefObject<SnowballState[]>;
@@ -113,6 +115,7 @@ interface GameContextValue {
   clearJoinError: () => void;
   setTimeOfDay: (t: TimeOfDay) => void;
   setContextAction: (a: ContextAction) => void;
+  setNearbyPlacedBlockId: (id: string | null) => void;
   setPhotoMode: (v: boolean) => void;
   setCarveModalBallId: (id: string | null) => void;
   pushToast: (toast: Omit<ToastMessage, 'id'>) => void;
@@ -175,6 +178,13 @@ function makeDefaultPlayer(id: string): PlayerState {
   };
 }
 
+export function getRealTimeOfDay(date: Date = new Date()): TimeOfDay {
+  const hour = date.getHours() + date.getMinutes() / 60;
+  if (hour >= 6 && hour < 16.5) return 'morning';
+  if (hour >= 16.5 && hour < 19.2) return 'sunset';
+  return 'night';
+}
+
 export function getApiBase() {
   return window.location.pathname.startsWith('/snowtown') ? '/snowtown' : '';
 }
@@ -193,7 +203,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [joinError, setJoinError] = useState<string | null>(null);
   const [p2pCount, setP2pCount] = useState(0);
   const [myId, setMyId] = useState(() => uid('p'));
-  const [timeOfDay, setTimeOfDayState] = useState<TimeOfDay>('morning');
+  const [timeOfDay, setTimeOfDayState] = useState<TimeOfDay>(() => getRealTimeOfDay());
+  const [nearbyPlacedBlockId, setNearbyPlacedBlockId] = useState<string | null>(null);
   const [players, setPlayers] = useState<Record<string, PlayerState>>({});
   const [snowballs, setSnowballs] = useState<SnowballState[]>([]);
   const [snowmen, setSnowmen] = useState<SnowmanState[]>([]);
@@ -231,6 +242,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const peersRef = useRef<Map<string, { pc: RTCPeerConnection; dc?: RTCDataChannel }>>(new Map());
   const joyRef = useRef<JoyInput>({ x: 0, y: 0, active: false });
   const cameraYawRef = useRef<number>(0);
+  const cameraPitchRef = useRef<number>(0.54);
   const cameraZoomRef = useRef<number>(1);
   const localPlayerRef = useRef<PlayerState>(makeDefaultPlayer(myId));
   const playersRef = useRef<Record<string, PlayerState>>({});
@@ -274,6 +286,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     contextActionRef.current = contextAction;
   }, [contextAction]);
+
+  // Automatically follow real-world local clock for sky, lighting, and atmosphere
+  useEffect(() => {
+    const syncClock = () => setTimeOfDayState(getRealTimeOfDay());
+    syncClock();
+    const timer = window.setInterval(syncClock, 30000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const isOnline = mode === 'server' || mode === 'local';
 
@@ -440,7 +460,6 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setMode(snap.networkMode || 'server');
       setOnlineServerPlayers(snap.onlineServerPlayers ?? 0);
       setMaxServerPlayers(snap.maxServerPlayers ?? 30);
-      setTimeOfDayState(snap.timeOfDay);
       playersRef.current = snap.players;
       setPlayers(snap.players);
       snowballsRef.current = snap.snowballs;
@@ -609,34 +628,65 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const socket = io({
         path: socketPath,
         transports: ['polling', 'websocket'],
-        reconnectionAttempts: 6,
-        timeout: 10000,
+        reconnection: true,
+        reconnectionAttempts: Infinity,
+        reconnectionDelay: 1200,
+        reconnectionDelayMax: 5000,
+        timeout: 12000,
       });
       socketRef.current = socket;
 
+      let hasJoinedSession = false;
+      let joinedRoomCode = '';
+
       socket.on('connect_error', () => {
-        setConnecting(false);
-        setJoinError('서버에 연결하지 못했어요. 네트워크 상태를 확인하고 다시 눌러주세요.');
+        if (!hasJoinedSession) {
+          setConnecting(false);
+          setJoinError('서버에 연결하지 못했어요. 네트워크 상태를 확인하고 다시 눌러주세요.');
+        }
       });
 
       socket.on('connect', () => {
         setConnected(true);
         const sid = socket.id || uid('net');
         setMyId(sid);
-        socket.emit('room:join', {
-          action,
-          networkMode: chosenMode === 'local' ? 'local' : 'server',
-          inviteToken: reqInvite?.trim().toUpperCase() || '',
-          name: cleanName,
-          appearance,
-        });
+        const cur = localPlayerRef.current;
+        if (hasJoinedSession) {
+          // Seamless silent reconnect: keep exact position, rotation & carried item with ZERO re-entry popup!
+          socket.emit('room:join', {
+            action,
+            networkMode: chosenMode === 'local' ? 'local' : 'server',
+            roomCode: joinedRoomCode,
+            isReconnect: true,
+            resumeState: {
+              x: cur.x,
+              y: cur.y,
+              z: cur.z,
+              rotY: cur.rotY,
+              carrying: cur.carrying,
+            },
+            name: cleanName,
+            appearance,
+          });
+        } else {
+          socket.emit('room:join', {
+            action,
+            networkMode: chosenMode === 'local' ? 'local' : 'server',
+            inviteToken: reqInvite?.trim().toUpperCase() || '',
+            isReconnect: false,
+            name: cleanName,
+            appearance,
+          });
+        }
       });
 
       socket.on('room:error', ({ message }: { code?: string; message: string }) => {
-        setConnecting(false);
-        setQueueState(null);
-        setJoinError(message);
-        socket.disconnect();
+        if (!hasJoinedSession) {
+          setConnecting(false);
+          setQueueState(null);
+          setJoinError(message);
+          socket.disconnect();
+        }
       });
 
       socket.on('queue:update', (q: QueueState) => {
@@ -657,9 +707,20 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setQueueState(null);
         const sid = socket.id || myId;
         setMyId(sid);
-        applySnapshot(snap, sid);
-        setJoined(true);
-        sound.playFanfare(false);
+        joinedRoomCode = snap.roomCode;
+        const silentRestore = Boolean(snap.isReconnect || hasJoinedSession);
+
+        if (silentRestore) {
+          // Preserve exact local player state while refreshing world snapshot seamlessly
+          const prevLocal = { ...localPlayerRef.current, id: sid };
+          applySnapshot(snap, sid);
+          localPlayerRef.current = prevLocal;
+          playersRef.current[sid] = prevLocal;
+        } else {
+          applySnapshot(snap, sid);
+          setJoined(true);
+          sound.playFanfare(false);
+        }
 
         // In Same Wi-Fi / Hotspot mode, initiate direct LAN WebRTC DataChannels to existing peers!
         if (snap.networkMode === 'local') {
@@ -668,15 +729,18 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           });
         }
 
-        pushToast({
-          speaker: snap.networkMode === 'local' ? '네트워크 서버' : '오픈 서버',
-          title:
-            snap.networkMode === 'local'
-              ? '우리 와이파이·핫스팟 마을에 도착했어요!'
-              : `스노우타운 오픈 서버 입장! (${snap.onlineServerPlayers}/${snap.maxServerPlayers}명)`,
-          subtitle: '상단 공유 버튼으로 초대장을 보내 친구와 함께 놀아요!',
-          accent: '#3ec495',
-        });
+        if (!silentRestore) {
+          hasJoinedSession = true;
+          pushToast({
+            speaker: snap.networkMode === 'local' ? '네트워크 서버' : '오픈 서버',
+            title:
+              snap.networkMode === 'local'
+                ? '우리 와이파이·핫스팟 마을에 도착했어요!'
+                : `스노우타운 오픈 서버 입장! (${snap.onlineServerPlayers}/${snap.maxServerPlayers}명)`,
+            subtitle: '상단 공유 버튼으로 초대장을 보내 친구와 함께 놀아요!',
+            accent: '#3ec495',
+          });
+        }
       });
 
       socket.on('webrtc:signal', async ({ from, data }: { from: string; data: any }) => {
@@ -861,11 +925,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       socket.on('snowball:thrown', (tb: ThrownSnowball) => {
         thrownRef.current = [...thrownRef.current, tb];
         setThrownSnowballs([...thrownRef.current]);
-        sound.playPop(560);
-      });
-
-      socket.on('world:time', ({ timeOfDay: t }: { timeOfDay: TimeOfDay }) => {
-        setTimeOfDayState(t);
+        sound.playThrow();
       });
 
       socket.on('disconnect', () => {
@@ -985,6 +1045,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const rotatePlacement = useCallback((deltaDeg: number) => {
     sound.unlock();
+    sound.playUiTick(580);
     hapticTap(8);
     placementRef.current.rotOffset += (deltaDeg * Math.PI) / 180;
     const deg = ((Math.round((placementRef.current.rotOffset * 180) / Math.PI) % 360) + 360) % 360;
@@ -993,6 +1054,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const tiltPlacement = useCallback((deltaDeg: number) => {
     sound.unlock();
+    sound.playUiTick(660);
     hapticTap(8);
     const nextRad = Math.max(-0.9, Math.min(1.25, placementRef.current.tiltX + (deltaDeg * Math.PI) / 180));
     placementRef.current.tiltX = nextRad;
@@ -1001,6 +1063,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const setTiltPreset = useCallback((deg: number) => {
     sound.unlock();
+    sound.playUiTick(700 + deg * 2);
     hapticTap(10);
     const rad = (deg * Math.PI) / 180;
     placementRef.current.tiltX = rad;
@@ -1009,6 +1072,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const adjustHeightPlacement = useCallback((deltaMeters: number) => {
     sound.unlock();
+    sound.playUiTick(deltaMeters > 0 ? 740 : 520);
     hapticTap(8);
     const nextH = Math.max(0, Math.min(5.0, +(placementRef.current.heightOffset + deltaMeters).toFixed(2)));
     placementRef.current.heightOffset = nextH;
@@ -1017,6 +1081,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const adjustReachPlacement = useCallback((deltaMeters: number) => {
     sound.unlock();
+    sound.playUiTick(deltaMeters > 0 ? 640 : 540);
     hapticTap(8);
     const nextR = Math.max(1.2, Math.min(3.4, +(placementRef.current.reachDist + deltaMeters).toFixed(2)));
     placementRef.current.reachDist = nextR;
@@ -1024,6 +1089,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const toggleSnapAssist = useCallback(() => {
+    sound.playUiTick(placementRef.current.snapAssist ? 480 : 760);
     hapticTap(10);
     const next = !placementRef.current.snapAssist;
     placementRef.current.snapAssist = next;
@@ -1031,6 +1097,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const resetPlacementAngles = useCallback(() => {
+    sound.playUiTick(500);
     hapticTap(10);
     placementRef.current.rotOffset = 0;
     placementRef.current.tiltX = 0;
@@ -1042,6 +1109,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const recenterCamera = useCallback(() => {
     hapticTap(10);
     cameraYawRef.current = localPlayerRef.current.rotY + Math.PI;
+    cameraPitchRef.current = 0.54;
     cameraZoomRef.current = 1;
   }, []);
 
@@ -1092,7 +1160,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         });
       }
 
-      sound.playPop(340);
+      sound.playCarve();
       hapticTap([16, 24, 16]);
       emitSnowVfx(ball.x, 0.2, ball.z, 'carve');
       juiceRef.current.trauma = Math.min(1, juiceRef.current.trauma + 0.16);
@@ -1148,7 +1216,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return;
     }
 
-    sound.playPop(380);
+    sound.playBlockRetrieve();
     hapticTap(14);
     if (isOnline && socketRef.current?.connected) {
       socketRef.current.emit('placedBlock:remove', { id: best.id });
@@ -1275,7 +1343,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     updateLocalCarrying(null);
-    sound.playPop(340);
+    sound.playDrop();
   }, [isOnline, setPropsSynced, setSnowBlocksSynced, setSnowballsSynced, updateLocalCarrying]);
 
   const sendEmote = useCallback(
@@ -1344,7 +1412,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           lastRolledAt: now,
           updatedAt: now,
         };
-        sound.playPop(440);
+        sound.playSnowCraft();
         hapticTap(15);
         emitSnowVfx(fx, 0.2, fz, 'place');
         juiceRef.current.squashY = 0.86;
@@ -1453,7 +1521,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       case 'pickup_block': {
         const blk = snowBlocksRef.current.find((b) => b.id === action.targetId);
         if (!blk) return;
-        sound.playPop(480);
+        sound.playPickup(false);
         hapticTap(14);
         juiceRef.current.squashY = 0.88;
         if (isOnline && socketRef.current?.connected) {
@@ -1470,7 +1538,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       case 'pickup_prop': {
         const item = propsRef.current.find((p) => p.id === action.targetId);
         if (!item) return;
-        sound.playPop(580);
+        sound.playPickup(true);
         hapticTap(12);
         juiceRef.current.squashY = 0.9;
         if (isOnline && socketRef.current?.connected) {
@@ -1496,7 +1564,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           scarfColor: propType === 'scarf' ? me.appearance.scarfColor : sm.scarfColor,
           hatColor: propType === 'beanie' ? me.appearance.hatColor : sm.hatColor,
         };
-        sound.playFanfare(false);
+        sound.playDecorate();
         hapticTap(18);
         emitSnowVfx(sm.x, 1.2, sm.z, 'place');
         if (isOnline && socketRef.current?.connected) {
@@ -1516,7 +1584,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       case 'pickup_snowball': {
         const ball = snowballsRef.current.find((b) => b.id === action.targetId);
         if (!ball) return;
-        sound.playPop(500);
+        sound.playPickup(false);
         hapticTap(12);
         if (isOnline && socketRef.current?.connected) {
           socketRef.current.emit('snowball:remove', { id: ball.id });
@@ -1541,7 +1609,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
           vz: Math.cos(me.rotY) * speed,
           createdAt: Date.now(),
         };
-        sound.playPop(640);
+        sound.playThrow();
         hapticTap(14);
         juiceRef.current.squashY = 1.14;
         updateLocalCarrying(null);
@@ -1597,12 +1665,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         props,
         thrownSnowballs,
         contextAction,
+        nearbyPlacedBlockId,
         toasts,
         photoMode,
         carveModalBallId,
         placementUI,
         joyRef,
         cameraYawRef,
+        cameraPitchRef,
         cameraZoomRef,
         localPlayerRef,
         snowballsRef,
@@ -1621,6 +1691,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearJoinError,
         setTimeOfDay,
         setContextAction,
+        setNearbyPlacedBlockId,
         setPhotoMode,
         setCarveModalBallId,
         pushToast,

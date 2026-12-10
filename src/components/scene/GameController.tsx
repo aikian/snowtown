@@ -7,6 +7,7 @@ import {
   CAMPFIRE_POS,
   COTTAGES,
   getSurfaceType,
+  HIGHWAY_BILLBOARDS,
   ISLAND_RADIUS,
   PROP_META,
   ROCKS,
@@ -32,6 +33,7 @@ export const GameController: React.FC = () => {
     mode,
     joyRef,
     cameraYawRef,
+    cameraPitchRef,
     cameraZoomRef,
     localPlayerRef,
     playersRef,
@@ -44,6 +46,7 @@ export const GameController: React.FC = () => {
     placementRef,
     juiceRef,
     setContextAction,
+    setNearbyPlacedBlockId,
     syncLocalPlayerTransform,
     syncSnowballPush,
     syncMeltStep,
@@ -63,6 +66,7 @@ export const GameController: React.FC = () => {
   const camLookRef = useRef(new THREE.Vector3(0, 1.2, 4));
   const lastActionCheckRef = useRef(0);
   const lastActionKeyRef = useRef('');
+  const lastNearbyBlockRef = useRef<string | null>(null);
   const lastMeltRef = useRef(0);
   const lastStepVfxRef = useRef(0);
   const reducedMotionRef = useRef(false);
@@ -163,7 +167,7 @@ export const GameController: React.FC = () => {
       if (playerYRef.current <= 0.02) {
         velRef.current.y = 6.9;
         juiceRef.current.squashY = 1.2;
-        sound.playPop(540);
+        sound.playJump();
         emitSnowVfx(me.x, 0.05, me.z, 'step');
       }
     }
@@ -175,7 +179,7 @@ export const GameController: React.FC = () => {
         playerYRef.current = 0;
         velRef.current.y = 0;
         juiceRef.current.squashY = 0.82;
-        sound.playSnowCrunch(true);
+        sound.playLand(surface);
         emitSnowVfx(me.x, 0.04, me.z, 'land');
       }
     }
@@ -213,6 +217,7 @@ export const GameController: React.FC = () => {
 
     resolveCircle(CAMPFIRE_POS.x, CAMPFIRE_POS.z, CAMPFIRE_POS.radius);
     for (const c of COTTAGES) resolveCircle(c.x, c.z, c.radius);
+    for (const bb of HIGHWAY_BILLBOARDS) resolveCircle(bb.x, bb.z, 0.95);
     for (const t of TREES) resolveCircle(t.x, t.z, t.radius);
     for (const r of ROCKS) resolveCircle(r.x, r.z, r.radius);
     for (const sm of snowmenRef.current) {
@@ -226,9 +231,9 @@ export const GameController: React.FC = () => {
     }
 
     const nowPerf = performance.now();
-    if (moveSpeed > 1.3 && surface === 'snow' && playerYRef.current < 0.05) {
-      sound.playSnowCrunch(false);
-      if (nowPerf - lastStepVfxRef.current > 240) {
+    if (moveSpeed > 1.2 && playerYRef.current < 0.05) {
+      sound.playFootstep(surface);
+      if (surface === 'snow' && nowPerf - lastStepVfxRef.current > 240) {
         lastStepVfxRef.current = nowPerf;
         emitSnowVfx(nx, 0.02, nz, 'step');
       }
@@ -293,9 +298,12 @@ export const GameController: React.FC = () => {
               const growthRate = isCoop ? 0.068 : 0.048;
               ball.radius = Math.min(maxR, ball.radius + rolledDist * growthRate);
               addSnowTrail(ball.x, ball.z, ball.radius * 0.85);
-              if (rolledDist > 0.01) sound.playSnowCrunch(ball.radius > 0.8);
+              if (rolledDist > 0.01) sound.playSnowRoll(ball.radius);
             } else if (ballSurf === 'stone') {
               ball.radius = Math.max(0.22, ball.radius - rolledDist * 0.02);
+              if (rolledDist > 0.01) sound.playFootstep('stone');
+            } else if (ballSurf === 'ice' && rolledDist > 0.01) {
+              sound.playFootstep('ice');
             }
 
             ball.lastRolledAt = nowMs;
@@ -350,7 +358,7 @@ export const GameController: React.FC = () => {
         for (const p of Object.values(playersRef.current)) {
           if (p.id !== tb.fromId && Math.hypot(p.x - tb.x, p.z - tb.z) < 0.65 && tb.y < 1.8) {
             p.snowHitUntil = Date.now() + 2600;
-            sound.playPop(340);
+            sound.playSplat();
             emitSnowVfx(tb.x, tb.y, tb.z, 'splat');
             hit = true;
             break;
@@ -358,6 +366,7 @@ export const GameController: React.FC = () => {
         }
         if (hit) continue;
         if (tb.y <= 0.14) {
+          sound.playSplat();
           emitSnowVfx(tb.x, 0.12, tb.z, 'splat');
           continue;
         }
@@ -368,7 +377,7 @@ export const GameController: React.FC = () => {
       thrownRef.current = alive;
     }
 
-    // 4. Slow Melting Over Time (solo mode)
+    // 4. Very Gentle Melting Over Time (solo mode — snowmen stay proudly for ~75 mins!)
     if (mode === 'solo' && nowMs - lastMeltRef.current > 1000) {
       lastMeltRef.current = nowMs;
       let changed = false;
@@ -376,8 +385,8 @@ export const GameController: React.FC = () => {
       const nextBalls: typeof snowballsRef.current = [];
       for (const b of snowballsRef.current) {
         const idleSec = (nowMs - (b.lastRolledAt || b.updatedAt)) / 1000;
-        if (idleSec > 6 && b.pushers.length === 0) {
-          const shrunk = b.radius - 0.007;
+        if (idleSec > 60 && b.pushers.length === 0) {
+          const shrunk = b.radius - 0.0008;
           changed = true;
           if (shrunk >= MIN_SNOWBALL_RADIUS) {
             nextBalls.push({ ...b, radius: shrunk });
@@ -389,7 +398,7 @@ export const GameController: React.FC = () => {
 
       const nextSnowmen: typeof snowmenRef.current = [];
       for (const sm of snowmenRef.current) {
-        const nextScale = (sm.meltScale ?? 1) - 0.0014;
+        const nextScale = (sm.meltScale ?? 1) - 0.00014;
         changed = true;
         if (nextScale >= 0.36) {
           nextSnowmen.push({ ...sm, meltScale: nextScale });
@@ -486,19 +495,24 @@ export const GameController: React.FC = () => {
 
     syncLocalPlayerTransform(nx, playerYRef.current, nz, nRotY, moveSpeed, pushingId);
 
-    // 6. Smooth Follow Camera + Subtle Kinesthetic Game Feel (FOV punch & cozy trauma micro-shake)
+    // 6. Smooth Free 3D Orbit Camera (Horizontal Yaw + Vertical Pitch + Pinch Zoom)
     const zoom = cameraZoomRef.current;
-    const camDist = 11.4 * zoom;
-    const camHeight = 7.5 * zoom;
+    const pitch = THREE.MathUtils.clamp(cameraPitchRef.current, 0.1, 1.32);
+    cameraPitchRef.current = pitch;
+    const orbitRadius = 13.6 * zoom;
+    const horizDist = Math.cos(pitch) * orbitRadius;
+    const vertHeight = Math.sin(pitch) * orbitRadius + 1.15;
     const desiredCamPos = new THREE.Vector3(
-      nx + Math.sin(yaw) * camDist,
-      camHeight + playerYRef.current * 0.35,
-      nz + Math.cos(yaw) * camDist
+      nx + Math.sin(yaw) * horizDist,
+      Math.max(0.85, vertHeight + playerYRef.current * 0.35),
+      nz + Math.cos(yaw) * horizDist
     );
-    const desiredLook = new THREE.Vector3(nx, 1.18 + playerYRef.current * 0.35, nz);
+    // Raise gaze gently at very low pitch angles so players can admire giant snowmen & aurora sky!
+    const lowAngleSkyLift = Math.max(0, 0.42 - pitch) * 2.4;
+    const desiredLook = new THREE.Vector3(nx, 1.2 + lowAngleSkyLift + playerYRef.current * 0.35, nz);
 
-    camPosRef.current.lerp(desiredCamPos, 1 - Math.exp(-7.5 * dt));
-    camLookRef.current.lerp(desiredLook, 1 - Math.exp(-9.5 * dt));
+    camPosRef.current.lerp(desiredCamPos, 1 - Math.exp(-8.5 * dt));
+    camLookRef.current.lerp(desiredLook, 1 - Math.exp(-10.5 * dt));
     camera.position.copy(camPosRef.current);
     camera.lookAt(camLookRef.current);
 
@@ -519,7 +533,7 @@ export const GameController: React.FC = () => {
       }
     }
 
-    // 7. Recompute Smart Mobile Action
+    // 7. Recompute Smart Mobile Action & Contextual Nearby Placed Block ("회수" button)
     if (nowPerf - lastActionCheckRef.current > 110) {
       lastActionCheckRef.current = nowPerf;
       const nextAct = computeSmartAction(
@@ -535,6 +549,21 @@ export const GameController: React.FC = () => {
       if (key !== lastActionKeyRef.current) {
         lastActionKeyRef.current = key;
         setContextAction(nextAct);
+      }
+
+      // Check if standing near any placed snow block so contextual "회수" button appears cleanly at bottom!
+      let nearBlockId: string | null = null;
+      let bestBlockDist = 2.95;
+      for (const pb of placedBlocksRef.current) {
+        const d = Math.hypot(pb.x - me.x, pb.z - me.z);
+        if (d < bestBlockDist) {
+          bestBlockDist = d;
+          nearBlockId = pb.id;
+        }
+      }
+      if (nearBlockId !== lastNearbyBlockRef.current) {
+        lastNearbyBlockRef.current = nearBlockId;
+        setNearbyPlacedBlockId(nearBlockId);
       }
     }
   });

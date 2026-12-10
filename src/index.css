@@ -390,9 +390,9 @@ input:focus-visible {
   left: max(10px, env(safe-area-inset-left));
   right: max(10px, env(safe-area-inset-right));
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
   z-index: 20;
   pointer-events: none;
 }
@@ -404,6 +404,124 @@ input:focus-visible {
   gap: 5px;
   flex-wrap: nowrap;
   pointer-events: auto;
+}
+
+.ac-top-right-rank {
+  pointer-events: none;
+  flex-shrink: 0;
+}
+
+/* ==================== TOP-RIGHT SNOWMAN SIZE TOP 5 LEADERBOARD ==================== */
+.ac-rank-card {
+  width: 152px;
+  background: rgba(255, 253, 244, 0.88);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 2px solid #ffffff;
+  border-radius: 16px;
+  padding: 6px 8px 7px;
+  box-shadow: var(--ac-shadow);
+  color: var(--ac-ink);
+}
+
+.ac-rank-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--ac-ink);
+  padding-bottom: 4px;
+  margin-bottom: 4px;
+  border-bottom: 1.5px dashed var(--ac-border);
+}
+
+.ac-rank-trophy {
+  color: #e69d22;
+  flex-shrink: 0;
+}
+
+.ac-rank-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ac-rank-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.ac-rank-row.empty {
+  opacity: 0.48;
+}
+
+.ac-rank-num {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9.5px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.ac-rank-num.rank-1 {
+  background: #f5b935;
+  color: #ffffff;
+}
+
+.ac-rank-num.rank-2 {
+  background: #9fb0c2;
+  color: #ffffff;
+}
+
+.ac-rank-num.rank-3 {
+  background: #d28a56;
+  color: #ffffff;
+}
+
+.ac-rank-num.rank-n {
+  background: var(--ac-sand);
+  color: var(--ac-ink-soft);
+}
+
+.ac-rank-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ac-ink);
+}
+
+.ac-rank-size {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  color: var(--ac-sky-deep);
+  font-variant-numeric: tabular-nums;
+}
+
+.ac-rank-pill {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 14px;
+  background: var(--ac-parchment-soft);
+  border: 2px solid #ffffff;
+  box-shadow: var(--ac-shadow);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--ac-ink);
+  font-variant-numeric: tabular-nums;
 }
 
 .ac-village-badge {
@@ -511,13 +629,12 @@ input:focus-visible {
   box-shadow: 0 3px 8px rgba(64, 52, 42, 0.12);
 }
 
-/* ==================== ANIMAL CROSSING DIALOGUE TOAST (SLIM & UNOBTRUSIVE) ==================== */
+/* ==================== ANIMAL CROSSING DIALOGUE TOAST (DOCKED CLEANLY UNDER TOP-LEFT BADGE) ==================== */
 .ac-dialogue-wrap {
   position: fixed;
-  top: max(54px, calc(48px + env(safe-area-inset-top)));
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(86vw, 330px);
+  top: max(50px, calc(46px + env(safe-area-inset-top)));
+  left: max(10px, env(safe-area-inset-left));
+  width: min(260px, calc(100vw - 178px));
   z-index: 24;
   pointer-events: none;
 }
@@ -754,10 +871,10 @@ input:focus-visible {
 
 .ac-joy-rest {
   position: fixed;
-  left: max(18px, env(safe-area-inset-left));
-  bottom: max(18px, env(safe-area-inset-bottom));
-  width: 72px;
-  height: 72px;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
   border: 2px dashed rgba(255, 253, 244, 0.88);
   background: rgba(255, 253, 244, 0.24);
@@ -767,7 +884,7 @@ input:focus-visible {
   justify-content: center;
   gap: 2px;
   color: rgba(90, 70, 54, 0.78);
-  font-size: 11px;
+  font-size: 10.5px;
   z-index: 12;
   pointer-events: none;
 }
@@ -779,53 +896,54 @@ input:focus-visible {
   background: rgba(255, 253, 244, 0.85);
 }
 
-/* ==================== SLIM RIGHT-EDGE RAIL & THUMB ACTIONS ==================== */
-.ac-right-rail {
+/* ==================== BOTTOM-CENTER ACTION & BOTTOM-RIGHT JUMP ==================== */
+.ac-bottom-center-actions {
   position: fixed;
-  right: max(10px, env(safe-area-inset-right));
-  bottom: max(96px, calc(88px + env(safe-area-inset-bottom)));
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  z-index: 20;
-  pointer-events: auto;
-}
-
-.ac-rail-btn {
-  width: 46px;
-  height: 46px;
-  border-radius: 15px;
-  background: var(--ac-parchment-soft);
-  border: 2px solid #ffffff;
-  box-shadow: var(--ac-shadow);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  font-size: 10px;
-  color: var(--ac-ink);
-  transition: transform 110ms var(--ease-out);
-}
-
-.ac-rail-btn:active {
-  transform: scale(0.92);
-}
-
-.ac-bottom-right-actions {
-  position: fixed;
-  right: max(12px, env(safe-area-inset-right));
+  left: 50%;
+  transform: translateX(-50%);
   bottom: max(16px, env(safe-area-inset-bottom));
   display: flex;
-  align-items: flex-end;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
   z-index: 20;
   pointer-events: auto;
 }
 
+.ac-bottom-right-jump {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 20;
+  pointer-events: auto;
+}
+
+.ac-retrieve-btn {
+  height: 52px;
+  padding: 0 13px;
+  border-radius: 20px;
+  background: var(--ac-parchment-soft);
+  border: 2.5px solid #ffffff;
+  box-shadow: var(--ac-shadow);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font-size: 10.5px;
+  color: var(--ac-ink);
+  animation: acBubbleIn 180ms var(--ease-out);
+  transition: transform 110ms var(--ease-out);
+}
+
+.ac-retrieve-btn:active {
+  transform: scale(0.92);
+  background: #e4f6ff;
+}
+
 .ac-jump-btn {
-  width: 54px;
-  height: 54px;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
   background: var(--ac-parchment-soft);
   border: 3px solid #ffffff;
@@ -834,7 +952,7 @@ input:focus-visible {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ac-ink);
   transition: transform 110ms var(--ease-out);
 }
@@ -846,8 +964,8 @@ input:focus-visible {
 
 .ac-main-action {
   min-width: 142px;
-  min-height: 58px;
-  padding: 9px 15px;
+  min-height: 56px;
+  padding: 8px 15px;
   border-radius: 22px;
   background: var(--ac-action, var(--ac-sky));
   border: 3px solid #ffffff;
@@ -856,7 +974,7 @@ input:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: 8px;
   transition: transform 110ms var(--ease-out), background 180ms;
 }
 

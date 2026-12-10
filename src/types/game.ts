@@ -196,6 +196,7 @@ export interface RoomSnapshot {
   inviteToken: string;
   hostName: string;
   networkMode: 'server' | 'local';
+  isReconnect?: boolean;
   onlineServerPlayers: number;
   maxServerPlayers: number;
   timeOfDay: TimeOfDay;
