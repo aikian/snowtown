@@ -53,15 +53,38 @@ export const BlockShapeSVG: React.FC<{ shape: BlockShape; size?: number }> = ({
       </svg>
     );
   }
+  if (shape === 'arch') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path
+          d="M4 23V10H28V23H21.5V19C21.5 15.8 19 13.8 16 13.8C13 13.8 10.5 15.8 10.5 19V23H4Z"
+          fill="#e6f5ff"
+          stroke="#3a86c8"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (shape === 'window') {
+    return (
+      <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <rect x="4" y="9" width="24" height="15" rx="3" fill="#e6f5ff" stroke="#3a86c8" strokeWidth="2.2" />
+        <circle cx="16" cy="16.5" r="4.2" fill="#fffdf4" stroke="#3a86c8" strokeWidth="2" />
+      </svg>
+    );
+  }
+  // 'dome': convex igloo dome cap
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
       <path
-        d="M4 23V10H28V23H21.5V19C21.5 15.8 19 13.8 16 13.8C13 13.8 10.5 15.8 10.5 19V23H4Z"
+        d="M5 22C5 13.5 10 9 16 9C22 9 27 13.5 27 22H5Z"
         fill="#e6f5ff"
         stroke="#3a86c8"
         strokeWidth="2.2"
         strokeLinejoin="round"
       />
+      <path d="M9 17.5C11 14 21 14 23 17.5" stroke="#9fd3f7" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
 };

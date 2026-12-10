@@ -36,18 +36,18 @@ export const CarveShapeModal: React.FC = () => {
           </button>
         </div>
 
-        <div className="ac-shape-grid">
+        <div className="ac-shape-grid six-grid">
           {BLOCK_SHAPES.map((shape) => {
             const meta = BLOCK_SHAPE_META[shape];
             return (
               <button
                 key={shape}
                 type="button"
-                className="ac-diy-card"
+                className="ac-diy-card compact"
                 onClick={() => carveSnowball(ball.id, shape)}
               >
                 <div className="ac-diy-icon">
-                  <BlockShapeSVG shape={shape} size={36} />
+                  <BlockShapeSVG shape={shape} size={32} />
                 </div>
                 <div className="ac-diy-name">{meta.name}</div>
                 <div className="ac-diy-tip">{meta.tip}</div>

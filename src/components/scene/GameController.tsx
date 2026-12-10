@@ -234,7 +234,7 @@ export const GameController: React.FC = () => {
       }
     }
 
-    // 2. Smooth Soft-Magnet Snowball Rolling
+    // 2. Clean, Predictable Snowball Rolling (NEVER moves by itself on snow!)
     let pushingId: string | null = null;
     const nowMs = Date.now();
 
@@ -243,30 +243,40 @@ export const GameController: React.FC = () => {
         const dx = ball.x - nx;
         const dz = ball.z - nz;
         const dist = Math.hypot(dx, dz);
-        const touchDist = ball.radius + 0.54;
+        const touchDist = ball.radius + 0.48;
 
         if (dist < touchDist && dist > 0.001) {
-          pushingId = ball.id;
           const dirX = dx / dist;
           const dirZ = dz / dist;
 
-          const pushDot = velRef.current.x * dirX + velRef.current.z * dirZ;
-          if (pushDot > 0.05 || inputMag > 0.1) {
+          // Only roll the snowball when the player is ACTIVELY steering into it!
+          const intentDot = worldDirX * dirX + worldDirZ * dirZ;
+          if (inputMag > 0.08 && intentDot > 0.15) {
+            pushingId = ball.id;
             const isCoop = ball.pushers.length >= 2;
             const maxR = isCoop ? MAX_COOP_RADIUS : MAX_SOLO_RADIUS;
-            const weightFactor = Math.max(0.54, 1.16 - ball.radius * 0.24) * (isCoop ? 1.45 : 1.0);
-            const pushSpeed = Math.max(moveSpeed, 1.8) * weightFactor;
+            const weightFactor = Math.max(0.5, 1.1 - ball.radius * 0.24) * (isCoop ? 1.4 : 1.0);
+            const pushSpeed = Math.min(moveSpeed, baseSpeed) * weightFactor;
 
-            const blendX = dirX * 0.3 + worldDirX * 0.7;
-            const blendZ = dirZ * 0.3 + worldDirZ * 0.7;
+            // Smooth steering blend so rolling follows your thumb cleanly without wild jumps
+            const blendX = dirX * 0.42 + worldDirX * 0.58;
+            const blendZ = dirZ * 0.42 + worldDirZ * 0.58;
             const bLen = Math.hypot(blendX, blendZ) || 1;
             const moveX = (blendX / bLen) * pushSpeed * dt;
             const moveZ = (blendZ / bLen) * pushSpeed * dt;
 
             ball.x += moveX;
             ball.z += moveZ;
-            ball.vx = moveX / Math.max(dt, 0.01);
-            ball.vz = moveZ / Math.max(dt, 0.01);
+
+            const ballSurf = getSurfaceType(ball.x, ball.z);
+            // Only preserve momentum on the frozen skating pond — zero self-drift on snow!
+            if (ballSurf === 'ice') {
+              ball.vx = (blendX / bLen) * pushSpeed;
+              ball.vz = (blendZ / bLen) * pushSpeed;
+            } else {
+              ball.vx = 0;
+              ball.vz = 0;
+            }
 
             const bDist = Math.hypot(ball.x, ball.z);
             if (bDist > ISLAND_RADIUS - 2.0) {
@@ -279,7 +289,6 @@ export const GameController: React.FC = () => {
             ball.rotZ -= moveX / Math.max(ball.radius, 0.2);
             ball.rotX += moveZ / Math.max(ball.radius, 0.2);
 
-            const ballSurf = getSurfaceType(ball.x, ball.z);
             if (ballSurf === 'snow') {
               const growthRate = isCoop ? 0.068 : 0.048;
               ball.radius = Math.min(maxR, ball.radius + rolledDist * growthRate);
@@ -297,27 +306,35 @@ export const GameController: React.FC = () => {
             syncSnowballPush(ball);
           }
 
+          // Keep player cleanly at the snowball's rim without pushing the ball when idle
           nx = ball.x - dirX * touchDist;
           nz = ball.z - dirZ * touchDist;
         } else if (ball.pushers.includes(me.id)) {
           ball.pushers = ball.pushers.filter((id) => id !== me.id);
+          ball.vx = 0;
+          ball.vz = 0;
           syncSnowballPush(ball);
         }
       }
     }
 
-    // Passive ice glide
+    // Passive glide ONLY on Frozen Ice Pond (zero drifting on snow/stone!)
     for (const ball of snowballsRef.current) {
-      if (Math.hypot(ball.vx, ball.vz) > 0.05 && ball.id !== pushingId) {
+      const spd = Math.hypot(ball.vx, ball.vz);
+      if (spd > 0.06 && ball.id !== pushingId) {
         const surf = getSurfaceType(ball.x, ball.z);
-        const drag = surf === 'ice' ? 0.85 : 6.0;
-        ball.x += ball.vx * dt;
-        ball.z += ball.vz * dt;
-        ball.rotZ -= (ball.vx * dt) / Math.max(ball.radius, 0.2);
-        ball.rotX += (ball.vz * dt) / Math.max(ball.radius, 0.2);
-        const damp = Math.exp(-drag * dt);
-        ball.vx *= damp;
-        ball.vz *= damp;
+        if (surf === 'ice') {
+          ball.x += ball.vx * dt;
+          ball.z += ball.vz * dt;
+          ball.rotZ -= (ball.vx * dt) / Math.max(ball.radius, 0.2);
+          ball.rotX += (ball.vz * dt) / Math.max(ball.radius, 0.2);
+          const damp = Math.exp(-1.4 * dt);
+          ball.vx *= damp;
+          ball.vz *= damp;
+        } else {
+          ball.vx = 0;
+          ball.vz = 0;
+        }
       }
     }
 
@@ -387,7 +404,7 @@ export const GameController: React.FC = () => {
     // 5. PRECISION + FREEFORM Snow Block Magnetic Snapping Solver!
     if (me.carrying?.kind === 'snowblock') {
       const p = placementRef.current;
-      const dist = 1.85;
+      const dist = p.reachDist || 1.85;
       let gx = nx + Math.sin(nRotY) * dist;
       let gz = nz + Math.cos(nRotY) * dist;
       let gy = BLOCK_UNIT.height * 0.5 + p.heightOffset;
@@ -614,7 +631,7 @@ function computeSmartAction(
       type: 'carve_block',
       label: '블록 조각',
       accent: '#3ec495',
-      subtext: `4모양 · ${count}개 생성`,
+      subtext: `6가지 모양 · ${count}개 생성`,
       targetId: closestCarveBall.id,
     };
   }

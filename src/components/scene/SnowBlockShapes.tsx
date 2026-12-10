@@ -94,32 +94,70 @@ export function getBlockGeometry(shape: BlockShape): THREE.BufferGeometry {
     return g;
   }
 
-  const s = new THREE.Shape();
-  const hw = W / 2;
-  const hh = H / 2;
-  const archR = W * 0.31;
-  s.moveTo(-hw, -hh);
-  s.lineTo(-archR, -hh);
-  const steps = 14;
-  for (let i = 0; i <= steps; i++) {
-    const a = Math.PI - (i / steps) * Math.PI;
-    s.lineTo(Math.cos(a) * archR, -hh + Math.sin(a) * (H * 0.56));
-  }
-  s.lineTo(hw, -hh);
-  s.lineTo(hw, hh);
-  s.lineTo(-hw, hh);
-  s.closePath();
+  if (shape === 'arch') {
+    const s = new THREE.Shape();
+    const hw = W / 2;
+    const hh = H / 2;
+    const archR = W * 0.31;
+    s.moveTo(-hw, -hh);
+    s.lineTo(-archR, -hh);
+    const steps = 14;
+    for (let i = 0; i <= steps; i++) {
+      const a = Math.PI - (i / steps) * Math.PI;
+      s.lineTo(Math.cos(a) * archR, -hh + Math.sin(a) * (H * 0.56));
+    }
+    s.lineTo(hw, -hh);
+    s.lineTo(hw, hh);
+    s.lineTo(-hw, hh);
+    s.closePath();
 
-  const g = new THREE.ExtrudeGeometry(s, {
-    depth: D - 0.05,
-    bevelEnabled: true,
-    bevelThickness: 0.026,
-    bevelSize: 0.022,
-    bevelSegments: 2,
-  });
-  g.translate(0, 0, -(D - 0.05) / 2);
+    const g = new THREE.ExtrudeGeometry(s, {
+      depth: D - 0.05,
+      bevelEnabled: true,
+      bevelThickness: 0.026,
+      bevelSize: 0.022,
+      bevelSegments: 2,
+    });
+    g.translate(0, 0, -(D - 0.05) / 2);
+    g.computeVertexNormals();
+    cachedGeos.arch = g;
+    return g;
+  }
+
+  if (shape === 'window') {
+    // Cozy snow wall block with a round porthole window cutout in the center!
+    const s = new THREE.Shape();
+    const hw = W / 2 - 0.02;
+    const hh = H / 2 - 0.02;
+    s.moveTo(-hw, -hh);
+    s.lineTo(hw, -hh);
+    s.lineTo(hw, hh);
+    s.lineTo(-hw, hh);
+    s.closePath();
+
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, H * 0.28, 0, Math.PI * 2, true);
+    s.holes.push(hole);
+
+    const g = new THREE.ExtrudeGeometry(s, {
+      depth: D - 0.05,
+      bevelEnabled: true,
+      bevelThickness: 0.026,
+      bevelSize: 0.022,
+      bevelSegments: 2,
+    });
+    g.translate(0, 0, -(D - 0.05) / 2);
+    g.computeVertexNormals();
+    cachedGeos.window = g;
+    return g;
+  }
+
+  // 'dome': Rounded convex igloo capstone / dome roof tile!
+  const g = new THREE.SphereGeometry(W * 0.55, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.48);
+  g.scale(1, 0.85, 1);
+  g.translate(0, -H * 0.35, 0);
   g.computeVertexNormals();
-  cachedGeos.arch = g;
+  cachedGeos.dome = g;
   return g;
 }
 

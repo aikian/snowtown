@@ -57,8 +57,10 @@ export const MobileHUD: React.FC = () => {
     triggerPrimaryAction,
     triggerJump,
     rotatePlacement,
+    tiltPlacement,
     setTiltPreset,
     adjustHeightPlacement,
+    adjustReachPlacement,
     toggleSnapAssist,
     resetPlacementAngles,
     changeHeldBlockShape,
@@ -319,23 +321,33 @@ export const MobileHUD: React.FC = () => {
           <MiniMap visible={showMap} />
           <ToastBanner />
 
-          {/* Slim Top-Docked Collapsible DIY Block Controls — NEVER covers character or 3D ghost block! */}
+          {/* Slim Top-Docked Collapsible DIY Block Controls — Rich Full Freeform Options, ZERO center occlusion! */}
           {isHoldingBlock && (
             <div className={`ac-diy-top-dock ${diyExpanded ? '' : 'collapsed'}`}>
               <div className="ac-diy-bar-head">
                 <span className="ac-diy-status">
-                  {placementUI.snapAssist ? '자석 스냅' : '자유 배치'} · 회전 {placementUI.rotDeg}° · 기울기{' '}
-                  {placementUI.tiltDeg}°
+                  {placementUI.snapAssist ? '자석' : '자유'} · 회전 {placementUI.rotDeg}° · 기울기{' '}
+                  {placementUI.tiltDeg}° · 높이 +{placementUI.heightOffset.toFixed(1)}m · 거리{' '}
+                  {placementUI.reachDist.toFixed(1)}m
                 </span>
                 <div className="ac-diy-head-btns">
                   <button
                     type="button"
                     className={`ac-mini-pill ${placementUI.snapAssist ? 'snap-on' : ''}`}
                     onClick={toggleSnapAssist}
-                    title="블록 자석 정렬"
+                    title="자석 스냅 / 완전 자유 전환"
                   >
-                    <Magnet size={13} />
+                    <Magnet size={12} />
                     <span>{placementUI.snapAssist ? '자석' : '자유'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="ac-mini-pill"
+                    onClick={resetPlacementAngles}
+                    aria-label="각도 초기화"
+                    title="각도·높이 초기화"
+                  >
+                    <RotateCcw size={12} />
                   </button>
                   <button
                     type="button"
@@ -343,56 +355,67 @@ export const MobileHUD: React.FC = () => {
                     onClick={() => setDiyExpanded((v) => !v)}
                     aria-label="블록 조절 접기 또는 펼치기"
                   >
-                    {diyExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    {diyExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                   </button>
                 </div>
               </div>
 
               {diyExpanded && (
                 <>
-                  <div className="ac-diy-top-row">
-                    <div className="ac-ctrl-pair">
-                      <button type="button" onClick={() => rotatePlacement(-15)} title="왼쪽 회전">↺</button>
-                      <button type="button" onClick={() => rotatePlacement(15)} title="오른쪽 회전">↻</button>
+                  <div className="ac-diy-controls-grid">
+                    <div className="ac-diy-mini-grp">
+                      <span className="ac-mini-lbl">회전</span>
+                      <div className="ac-ctrl-pair">
+                        <button type="button" onClick={() => rotatePlacement(-15)}>↺</button>
+                        <button type="button" onClick={() => rotatePlacement(15)}>↻</button>
+                        <button type="button" onClick={() => rotatePlacement(90)}>90°</button>
+                      </div>
                     </div>
 
-                    <div className="ac-ctrl-pair presets">
-                      <button
-                        type="button"
-                        className={placementUI.tiltDeg === 0 ? 'on' : ''}
-                        onClick={() => setTiltPreset(0)}
-                      >
-                        직립
-                      </button>
-                      <button
-                        type="button"
-                        className={placementUI.tiltDeg === 25 ? 'on' : ''}
-                        onClick={() => setTiltPreset(25)}
-                      >
-                        벽
-                      </button>
-                      <button
-                        type="button"
-                        className={placementUI.tiltDeg === 50 ? 'on' : ''}
-                        onClick={() => setTiltPreset(50)}
-                      >
-                        지붕
-                      </button>
+                    <div className="ac-diy-mini-grp">
+                      <span className="ac-mini-lbl">기울기</span>
+                      <div className="ac-ctrl-pair presets">
+                        <button type="button" onClick={() => tiltPlacement(-10)}>−</button>
+                        <button type="button" onClick={() => tiltPlacement(10)}>+</button>
+                        <button
+                          type="button"
+                          className={placementUI.tiltDeg === 0 ? 'on' : ''}
+                          onClick={() => setTiltPreset(0)}
+                        >
+                          0°
+                        </button>
+                        <button
+                          type="button"
+                          className={placementUI.tiltDeg === 25 ? 'on' : ''}
+                          onClick={() => setTiltPreset(25)}
+                        >
+                          25°
+                        </button>
+                        <button
+                          type="button"
+                          className={placementUI.tiltDeg === 50 ? 'on' : ''}
+                          onClick={() => setTiltPreset(50)}
+                        >
+                          50°
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="ac-ctrl-pair">
-                      <button type="button" onClick={() => adjustHeightPlacement(-0.26)} title="높이 내림">▼</button>
-                      <button type="button" onClick={() => adjustHeightPlacement(0.26)} title="높이 올림">▲</button>
+                    <div className="ac-diy-mini-grp">
+                      <span className="ac-mini-lbl">높이</span>
+                      <div className="ac-ctrl-pair">
+                        <button type="button" onClick={() => adjustHeightPlacement(-0.26)}>▼</button>
+                        <button type="button" onClick={() => adjustHeightPlacement(0.26)}>▲</button>
+                      </div>
                     </div>
 
-                    <button
-                      type="button"
-                      className="ac-mini-pill"
-                      onClick={resetPlacementAngles}
-                      aria-label="각도 초기화"
-                    >
-                      <RotateCcw size={13} />
-                    </button>
+                    <div className="ac-diy-mini-grp">
+                      <span className="ac-mini-lbl">거리</span>
+                      <div className="ac-ctrl-pair">
+                        <button type="button" onClick={() => adjustReachPlacement(-0.35)}>가깝게</button>
+                        <button type="button" onClick={() => adjustReachPlacement(0.35)}>멀게</button>
+                      </div>
+                    </div>
                   </div>
 
                   <div className="ac-diy-bottom-row">
@@ -405,7 +428,7 @@ export const MobileHUD: React.FC = () => {
                         }`}
                         onClick={() => changeHeldBlockShape(s)}
                       >
-                        <BlockShapeSVG shape={s} size={16} />
+                        <BlockShapeSVG shape={s} size={15} />
                         <span>{BLOCK_SHAPE_META[s].shortName}</span>
                       </button>
                     ))}

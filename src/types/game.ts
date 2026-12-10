@@ -4,7 +4,7 @@ export type EmoteType = 'wave' | 'clap' | 'cheer' | 'cocoa' | 'here' | 'sit';
 
 export type PropType = 'carrot' | 'branches' | 'bucket' | 'beanie' | 'scarf';
 
-export type BlockShape = 'straight' | 'curved' | 'slope' | 'arch';
+export type BlockShape = 'straight' | 'curved' | 'slope' | 'arch' | 'window' | 'dome';
 
 export type HatStyle = 'beanie' | 'bunny' | 'bear' | 'cat';
 
@@ -136,6 +136,7 @@ export interface BlockPlacementState {
   rotOffset: number;
   tiltX: number;
   heightOffset: number;
+  reachDist: number;
   snapAssist: boolean;
   isSnapped: boolean;
   selectedShape: BlockShape;

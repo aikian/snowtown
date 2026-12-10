@@ -81,6 +81,7 @@ interface GameContextValue {
     rotDeg: number;
     tiltDeg: number;
     heightOffset: number;
+    reachDist: number;
     snapAssist: boolean;
     selectedShape: BlockShape;
   };
@@ -121,6 +122,7 @@ interface GameContextValue {
   tiltPlacement: (deltaDeg: number) => void;
   setTiltPreset: (deg: number) => void;
   adjustHeightPlacement: (deltaMeters: number) => void;
+  adjustReachPlacement: (deltaMeters: number) => void;
   toggleSnapAssist: () => void;
   resetPlacementAngles: () => void;
   changeHeldBlockShape: (shape: BlockShape) => void;
@@ -207,12 +209,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     rotDeg: number;
     tiltDeg: number;
     heightOffset: number;
+    reachDist: number;
     snapAssist: boolean;
     selectedShape: BlockShape;
   }>({
     rotDeg: 0,
     tiltDeg: 0,
     heightOffset: 0,
+    reachDist: 1.85,
     snapAssist: true,
     selectedShape: 'curved',
   });
@@ -244,6 +248,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     rotOffset: 0,
     tiltX: 0,
     heightOffset: 0,
+    reachDist: 1.85,
     snapAssist: true,
     isSnapped: false,
     selectedShape: 'curved',
@@ -264,6 +269,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const lastNetMoveRef = useRef<number>(0);
   const lastBallEmitRef = useRef<Record<string, number>>({});
+  const lastLocalPushAtRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
     contextActionRef.current = contextAction;
@@ -758,16 +764,30 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const idx = snowballsRef.current.findIndex((b) => b.id === ball.id);
         if (idx >= 0) {
           const cur = snowballsRef.current[idx];
-          const isLocalPushing = localPlayerRef.current.pushingSnowballId === ball.id;
-          const merged: SnowballState = isLocalPushing
-            ? { ...cur, radius: Math.max(cur.radius, ball.radius), pushers: ball.pushers }
-            : ball;
-          const next = [...snowballsRef.current];
-          next[idx] = merged;
-          snowballsRef.current = next;
-          setSnowballs(next);
+          const recentlyPushedLocally =
+            localPlayerRef.current.pushingSnowballId === ball.id ||
+            performance.now() - (lastLocalPushAtRef.current[ball.id] || 0) < 550;
+
+          if (recentlyPushedLocally) {
+            // Keep local smooth position; only sync co-op pushers count & larger radius
+            cur.pushers = ball.pushers;
+            cur.radius = Math.max(cur.radius, ball.radius);
+          } else {
+            // Mutate in-place inside ref so SnowballMesh lerps smoothly with ZERO React re-render flicker!
+            cur.x = ball.x;
+            cur.z = ball.z;
+            cur.vx = 0;
+            cur.vz = 0;
+            cur.radius = ball.radius;
+            cur.rotX = ball.rotX;
+            cur.rotZ = ball.rotZ;
+            cur.pushers = ball.pushers;
+            cur.lastRolledAt = ball.lastRolledAt;
+            cur.updatedAt = ball.updatedAt;
+          }
         } else {
-          setSnowballsSynced((prev) => [...prev, ball]);
+          // Only trigger React state update when a brand-new snowball ID is added (deduplicated!)
+          setSnowballsSynced((prev) => (prev.some((b) => b.id === ball.id) ? prev : [...prev, ball]));
         }
       });
 
@@ -943,12 +963,13 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const syncSnowballPush = useCallback(
     (ball: SnowballState) => {
+      lastLocalPushAtRef.current[ball.id] = performance.now();
       if (isOnline && socketRef.current?.connected) {
         const now = performance.now();
         const prev = lastBallEmitRef.current[ball.id] || 0;
         if (now - prev > 65) {
           lastBallEmitRef.current[ball.id] = now;
-          socketRef.current.emit('snowball:update', ball);
+          socketRef.current.emit('snowball:update', { ...ball, vx: 0, vz: 0 });
         }
       }
     },
@@ -989,9 +1010,17 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const adjustHeightPlacement = useCallback((deltaMeters: number) => {
     sound.unlock();
     hapticTap(8);
-    const nextH = Math.max(0, Math.min(4.5, +(placementRef.current.heightOffset + deltaMeters).toFixed(2)));
+    const nextH = Math.max(0, Math.min(5.0, +(placementRef.current.heightOffset + deltaMeters).toFixed(2)));
     placementRef.current.heightOffset = nextH;
     setPlacementUI((prev) => ({ ...prev, heightOffset: nextH }));
+  }, []);
+
+  const adjustReachPlacement = useCallback((deltaMeters: number) => {
+    sound.unlock();
+    hapticTap(8);
+    const nextR = Math.max(1.2, Math.min(3.4, +(placementRef.current.reachDist + deltaMeters).toFixed(2)));
+    placementRef.current.reachDist = nextR;
+    setPlacementUI((prev) => ({ ...prev, reachDist: nextR }));
   }, []);
 
   const toggleSnapAssist = useCallback(() => {
@@ -1006,7 +1035,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     placementRef.current.rotOffset = 0;
     placementRef.current.tiltX = 0;
     placementRef.current.heightOffset = 0;
-    setPlacementUI((prev) => ({ ...prev, rotDeg: 0, tiltDeg: 0, heightOffset: 0 }));
+    placementRef.current.reachDist = 1.85;
+    setPlacementUI((prev) => ({ ...prev, rotDeg: 0, tiltDeg: 0, heightOffset: 0, reachDist: 1.85 }));
   }, []);
 
   const recenterCamera = useCallback(() => {
@@ -1238,10 +1268,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         lastRolledAt: Date.now(),
         updatedAt: Date.now(),
       };
+      setSnowballsSynced((prev) => (prev.some((b) => b.id === sb.id) ? prev : [...prev, sb]));
       if (isOnline && socketRef.current?.connected) {
         socketRef.current.emit('snowball:create', sb);
-      } else {
-        setSnowballsSynced((prev) => [...prev, sb]);
       }
     }
 
@@ -1319,10 +1348,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         hapticTap(15);
         emitSnowVfx(fx, 0.2, fz, 'place');
         juiceRef.current.squashY = 0.86;
+        setSnowballsSynced((prev) => [...prev.slice(-26), ball]);
         if (isOnline && socketRef.current?.connected) {
           socketRef.current.emit('snowball:create', ball);
-        } else {
-          setSnowballsSynced((prev) => [...prev.slice(-22), ball]);
         }
         break;
       }
@@ -1602,6 +1630,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         tiltPlacement,
         setTiltPreset,
         adjustHeightPlacement,
+        adjustReachPlacement,
         toggleSnapAssist,
         resetPlacementAngles,
         changeHeldBlockShape,

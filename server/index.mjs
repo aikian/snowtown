@@ -245,9 +245,20 @@ app.get(`${BASE_PATH}/api/status`, statusHandler);
 app.get('/api/invite/:token', inviteInfoHandler);
 app.get(`${BASE_PATH}/api/invite/:token`, inviteInfoHandler);
 
+const staticOpts = {
+  index: 'index.html',
+  setHeaders(res, filePath) {
+    if (filePath.endsWith('.html')) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    } else if (filePath.includes('/assets/')) {
+      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+    }
+  },
+};
+
 if (fs.existsSync(distDir)) {
-  app.use(BASE_PATH, express.static(distDir, { maxAge: '1h', index: 'index.html' }));
-  app.use('/', express.static(distDir, { maxAge: '1h', index: 'index.html' }));
+  app.use(BASE_PATH, express.static(distDir, staticOpts));
+  app.use('/', express.static(distDir, staticOpts));
 }
 
 const server = http.createServer(app);
@@ -498,12 +509,14 @@ io.on('connection', (socket) => {
     if (!currentCode) return;
     const room = rooms.get(currentCode);
     if (!room) return;
+    if (room.snowballs.some((b) => b.id === ball.id)) return;
     if (room.snowballs.length >= 36) {
       const oldest = room.snowballs.shift();
       if (oldest) io.to(currentCode).emit('snowball:removed', { id: oldest.id });
     }
     room.snowballs.push(ball);
-    io.to(currentCode).emit('snowball:upserted', ball);
+    // Broadcast to others (sender already added locally) — prevents duplicate echo!
+    socket.to(currentCode).emit('snowball:upserted', ball);
   });
 
   socket.on('snowball:update', (ball) => {
@@ -516,8 +529,9 @@ io.on('connection', (socket) => {
       const pushers = Array.from(new Set([...(cur.pushers || []), ...(ball.pushers || [])])).filter(
         (pid) => room.players[pid]?.pushingSnowballId === ball.id
       );
-      room.snowballs[idx] = { ...ball, pushers };
-      io.to(currentCode).emit('snowball:upserted', room.snowballs[idx]);
+      room.snowballs[idx] = { ...ball, vx: 0, vz: 0, pushers };
+      // CRITICAL: Send ONLY to OTHER players so sender's snowball never snaps back to stale coords!
+      socket.to(currentCode).emit('snowball:upserted', room.snowballs[idx]);
     }
   });
 
@@ -669,10 +683,14 @@ io.on('connection', (socket) => {
 });
 
 if (fs.existsSync(distDir)) {
-  app.get('/', (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
-  app.get(`${BASE_PATH}`, (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
-  app.get(`${BASE_PATH}/*`, (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
-  app.get('*', (_req, res) => res.sendFile(path.join(distDir, 'index.html')));
+  const sendIndex = (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.sendFile(path.join(distDir, 'index.html'));
+  };
+  app.get('/', sendIndex);
+  app.get(`${BASE_PATH}`, sendIndex);
+  app.get(`${BASE_PATH}/*`, sendIndex);
+  app.get('*', sendIndex);
 }
 
 const PORT = process.env.PORT || 3001;
