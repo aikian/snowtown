@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Camera,
+  ChevronDown,
+  ChevronUp,
+  CircleDot,
   Compass,
   Map as MapIcon,
   MessageCircle,
@@ -12,10 +15,11 @@ import {
   Undo2,
   Volume2,
   VolumeX,
-  CircleDot,
   Magnet,
   X,
   Users,
+  Wifi,
+  ArrowUp,
 } from 'lucide-react';
 import { useGame } from '../../store/useGameStore';
 import { BLOCK_SHAPE_META, BLOCK_SHAPES } from '../../utils/blockShapes';
@@ -25,21 +29,22 @@ import { ActionSVG, BlockShapeSVG, LeafEmblem } from './ACIcons';
 import { EmoteChatDrawer } from './EmoteChatDrawer';
 import { IglooGuideModal } from './IglooGuideModal';
 import { CarveShapeModal } from './CarveShapeModal';
+import { InviteModal } from './InviteModal';
 import { ToastBanner } from './ToastBanner';
 import { MiniMap } from './MiniMap';
 
-const JOY_MAX_RADIUS = 50;
+const JOY_MAX_RADIUS = 48;
 
 export const MobileHUD: React.FC = () => {
   const {
     mode,
     connected,
     roomCode,
+    onlineServerPlayers,
+    maxServerPlayers,
     myId,
     timeOfDay,
     players,
-    snowmen,
-    placedBlocks,
     contextAction,
     photoMode,
     placementUI,
@@ -50,6 +55,7 @@ export const MobileHUD: React.FC = () => {
     setPhotoMode,
     pushToast,
     triggerPrimaryAction,
+    triggerJump,
     rotatePlacement,
     setTiltPreset,
     adjustHeightPlacement,
@@ -63,7 +69,9 @@ export const MobileHUD: React.FC = () => {
 
   const [emoteOpen, setEmoteOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [showMap, setShowMap] = useState(false);
+  const [diyExpanded, setDiyExpanded] = useState(true);
   const [muted, setMuted] = useState(false);
   const [joyVisual, setJoyVisual] = useState<{
     active: boolean;
@@ -82,7 +90,6 @@ export const MobileHUD: React.FC = () => {
   const isHoldingBlock = me?.carrying?.kind === 'snowblock';
   const playerCount = Object.keys(players).length;
 
-  // Guard against stuck touch controls on tab switch / blur
   useEffect(() => {
     const clearAll = () => {
       joyPointerId.current = null;
@@ -111,31 +118,6 @@ export const MobileHUD: React.FC = () => {
     sound.setMuted(next);
   };
 
-  const shareInvite = async () => {
-    const base = `${window.location.origin}${window.location.pathname}`;
-    const url = mode === 'online' ? `${base}?room=${roomCode}` : base;
-    const text =
-      mode === 'online'
-        ? `스노우타운 [${roomCode}] 마을로 놀러 와요! 같이 눈사람 만들고 이글루 지어요!`
-        : '스노우타운 — 3D 동물의 숲 감성 눈사람 & 이글루 마을!';
-
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: '스노우타운', text, url });
-        return;
-      }
-      await navigator.clipboard.writeText(url);
-      pushToast({
-        speaker: '초대장',
-        title: mode === 'online' ? `방 [${roomCode}] 초대 링크를 복사했어요!` : '마을 링크를 복사했어요!',
-        subtitle: '친구에게 보내면 바로 같은 마을로 합류해요.',
-        accent: '#4db8e8',
-      });
-    } catch {
-      pushToast({ speaker: '마을 코드', title: `현재 방 코드: ${roomCode}`, accent: '#4db8e8' });
-    }
-  };
-
   const capturePhoto = () => {
     const canvas = document.querySelector('canvas');
     if (!canvas) return;
@@ -155,7 +137,7 @@ export const MobileHUD: React.FC = () => {
     sound.unlock();
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const isLeftZone = e.clientX < w * 0.46 && e.clientY > h * 0.2;
+    const isLeftZone = e.clientX < w * 0.45 && e.clientY > h * 0.22;
 
     if (isLeftZone && joyPointerId.current === null && !photoMode) {
       joyPointerId.current = e.pointerId;
@@ -251,20 +233,15 @@ export const MobileHUD: React.FC = () => {
 
       {/* Active Floating Joystick */}
       {joyVisual.active && !photoMode && (
-        <div
-          className="ac-joy-base"
-          style={{ left: joyVisual.baseX, top: joyVisual.baseY }}
-        >
+        <div className="ac-joy-base" style={{ left: joyVisual.baseX, top: joyVisual.baseY }}>
           <div
             className="ac-joy-knob"
-            style={{
-              transform: `translate(${joyVisual.knobX}px, ${joyVisual.knobY}px)`,
-            }}
+            style={{ transform: `translate(${joyVisual.knobX}px, ${joyVisual.knobY}px)` }}
           />
         </div>
       )}
 
-      {/* Persistent Resting Move Pad Hint (bottom-left) */}
+      {/* Compact Resting Move Pad Hint (bottom-left corner — minimal footprint) */}
       {!joyVisual.active && !photoMode && (
         <div className="ac-joy-rest">
           <div className="ac-joy-rest-knob" />
@@ -285,74 +262,59 @@ export const MobileHUD: React.FC = () => {
         </div>
       ) : (
         <>
-          {/* Single-Row NookPhone Top Bar */}
+          {/* Ultra-Clean Single-Row Top Bar (ZERO wrapping, ZERO center clutter!) */}
           <div className="ac-hud-top">
             <div className="ac-top-left">
-              <div className="ac-village-badge">
-                <LeafEmblem size={17} />
-                <span className={`ac-live-dot ${mode === 'online' && connected ? 'on' : ''}`} />
-                <span className="ac-code-text">{mode === 'online' ? roomCode : 'SOLO'}</span>
-                <span className="ac-member-count">
-                  <Users size={12} />
-                  {playerCount}
+              <button
+                type="button"
+                className="ac-village-badge"
+                onClick={() => setInviteOpen(true)}
+                title="초대장 보내기"
+              >
+                {mode === 'local' ? <Wifi size={15} color="#2ea379" /> : <LeafEmblem size={16} />}
+                <span className={`ac-live-dot ${mode !== 'solo' && connected ? 'on' : ''}`} />
+                <span className="ac-code-text">
+                  {mode === 'solo' ? 'SOLO' : roomCode}
                 </span>
-              </div>
+                <span className="ac-member-count">
+                  <Users size={11} />
+                  {mode === 'server' ? `${playerCount}·${onlineServerPlayers}/${maxServerPlayers}` : playerCount}
+                </span>
+              </button>
 
               <button
                 type="button"
-                className="ac-nook-icon accent-sky"
-                onClick={shareInvite}
-                aria-label="친구 초대"
-                title="친구 초대"
+                className="ac-nook-icon accent-mint"
+                onClick={() => setInviteOpen(true)}
+                aria-label="초대장 공유하기"
+                title="초대장 공유하기"
               >
-                <Share2 size={16} />
+                <Share2 size={15} />
               </button>
-
-              <div className="ac-counter-chip" aria-label="마을 현황">
-                <span>눈사람 {snowmen.length}</span>
-                <span className="ac-dot-sep" />
-                <span>블록 {placedBlocks.length}</span>
-              </div>
             </div>
 
             <div className="ac-top-right">
-              <button
-                type="button"
-                className="ac-nook-icon"
-                onClick={cycleTime}
-                aria-label="시간대 전환"
-                title="시간대 전환"
-              >
-                {timeOfDay === 'morning' && <Sun size={17} />}
-                {timeOfDay === 'sunset' && <Sunset size={17} />}
-                {timeOfDay === 'night' && <Moon size={17} />}
+              <button type="button" className="ac-nook-icon" onClick={recenterCamera} aria-label="시점 정면">
+                <Compass size={16} />
+              </button>
+              <button type="button" className="ac-nook-icon" onClick={cycleTime} aria-label="시간대 전환">
+                {timeOfDay === 'morning' && <Sun size={16} />}
+                {timeOfDay === 'sunset' && <Sunset size={16} />}
+                {timeOfDay === 'night' && <Moon size={16} />}
               </button>
               <button
                 type="button"
                 className={`ac-nook-icon ${showMap ? 'is-active' : ''}`}
                 onClick={() => setShowMap((v) => !v)}
-                aria-label="미니맵"
-                title="마을 지도"
+                aria-label="마을 지도"
               >
-                <MapIcon size={17} />
+                <MapIcon size={16} />
               </button>
-              <button
-                type="button"
-                className="ac-nook-icon"
-                onClick={toggleMute}
-                aria-label="소리 켜기 또는 끄기"
-                title="소리"
-              >
-                {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
+              <button type="button" className="ac-nook-icon" onClick={toggleMute} aria-label="소리">
+                {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
               </button>
-              <button
-                type="button"
-                className="ac-nook-icon"
-                onClick={() => setPhotoMode(true)}
-                aria-label="포토 모드"
-                title="포토 모드"
-              >
-                <Camera size={17} />
+              <button type="button" className="ac-nook-icon" onClick={() => setPhotoMode(true)} aria-label="포토 모드">
+                <Camera size={16} />
               </button>
             </div>
           </div>
@@ -360,136 +322,132 @@ export const MobileHUD: React.FC = () => {
           <MiniMap visible={showMap} />
           <ToastBanner />
 
-          {/* Animal Crossing DIY Workbench Dock (when holding a snow block!) */}
+          {/* Slim Top-Docked Collapsible DIY Block Controls — NEVER covers character or 3D ghost block! */}
           {isHoldingBlock && (
-            <div className="ac-diy-dock">
-              <div className="ac-diy-top-row">
-                <div className="ac-ctrl-cluster">
-                  <span className="ac-ctrl-tag">회전 {placementUI.rotDeg}°</span>
-                  <div className="ac-ctrl-pair">
-                    <button type="button" onClick={() => rotatePlacement(-15)}>↺</button>
-                    <button type="button" onClick={() => rotatePlacement(15)}>↻</button>
-                  </div>
-                </div>
-
-                <div className="ac-ctrl-cluster">
-                  <span className="ac-ctrl-tag">기울기 {placementUI.tiltDeg}°</span>
-                  <div className="ac-ctrl-pair presets">
-                    <button
-                      type="button"
-                      className={placementUI.tiltDeg === 0 ? 'on' : ''}
-                      onClick={() => setTiltPreset(0)}
-                    >
-                      직립
-                    </button>
-                    <button
-                      type="button"
-                      className={placementUI.tiltDeg === 25 ? 'on' : ''}
-                      onClick={() => setTiltPreset(25)}
-                    >
-                      벽
-                    </button>
-                    <button
-                      type="button"
-                      className={placementUI.tiltDeg === 50 ? 'on' : ''}
-                      onClick={() => setTiltPreset(50)}
-                    >
-                      지붕
-                    </button>
-                  </div>
-                </div>
-
-                <div className="ac-ctrl-cluster">
-                  <span className="ac-ctrl-tag">높이 +{placementUI.heightOffset.toFixed(1)}</span>
-                  <div className="ac-ctrl-pair">
-                    <button type="button" onClick={() => adjustHeightPlacement(-0.26)}>▼</button>
-                    <button type="button" onClick={() => adjustHeightPlacement(0.26)}>▲</button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="ac-diy-bottom-row">
-                {BLOCK_SHAPES.map((s) => (
+            <div className={`ac-diy-top-dock ${diyExpanded ? '' : 'collapsed'}`}>
+              <div className="ac-diy-bar-head">
+                <span className="ac-diy-status">
+                  {placementUI.snapAssist ? '자석 스냅' : '자유 배치'} · 회전 {placementUI.rotDeg}° · 기울기{' '}
+                  {placementUI.tiltDeg}°
+                </span>
+                <div className="ac-diy-head-btns">
                   <button
-                    key={s}
                     type="button"
-                    className={`ac-shape-chip ${
-                      me?.carrying?.kind === 'snowblock' && me.carrying.shape === s ? 'active' : ''
-                    }`}
-                    onClick={() => changeHeldBlockShape(s)}
+                    className={`ac-mini-pill ${placementUI.snapAssist ? 'snap-on' : ''}`}
+                    onClick={toggleSnapAssist}
+                    title="블록 자석 정렬"
                   >
-                    <BlockShapeSVG shape={s} size={18} />
-                    <span>{BLOCK_SHAPE_META[s].shortName}</span>
+                    <Magnet size={13} />
+                    <span>{placementUI.snapAssist ? '자석' : '자유'}</span>
                   </button>
-                ))}
-
-                <button
-                  type="button"
-                  className={`ac-shape-chip ${placementUI.snapAssist ? 'snap-on' : ''}`}
-                  onClick={toggleSnapAssist}
-                  title="자석 정렬 스냅"
-                >
-                  <Magnet size={14} />
-                </button>
-
-                <button
-                  type="button"
-                  className="ac-shape-chip"
-                  onClick={resetPlacementAngles}
-                  aria-label="각도 초기화"
-                  title="각도 초기화"
-                >
-                  <RotateCcw size={14} />
-                </button>
-
-                <button type="button" className="ac-shape-chip danger" onClick={dropCarrying}>
-                  놓기
-                </button>
+                  <button
+                    type="button"
+                    className="ac-mini-pill"
+                    onClick={() => setDiyExpanded((v) => !v)}
+                    aria-label="블록 조절 접기 또는 펼치기"
+                  >
+                    {diyExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  </button>
+                </div>
               </div>
+
+              {diyExpanded && (
+                <>
+                  <div className="ac-diy-top-row">
+                    <div className="ac-ctrl-pair">
+                      <button type="button" onClick={() => rotatePlacement(-15)} title="왼쪽 회전">↺</button>
+                      <button type="button" onClick={() => rotatePlacement(15)} title="오른쪽 회전">↻</button>
+                    </div>
+
+                    <div className="ac-ctrl-pair presets">
+                      <button
+                        type="button"
+                        className={placementUI.tiltDeg === 0 ? 'on' : ''}
+                        onClick={() => setTiltPreset(0)}
+                      >
+                        직립
+                      </button>
+                      <button
+                        type="button"
+                        className={placementUI.tiltDeg === 25 ? 'on' : ''}
+                        onClick={() => setTiltPreset(25)}
+                      >
+                        벽
+                      </button>
+                      <button
+                        type="button"
+                        className={placementUI.tiltDeg === 50 ? 'on' : ''}
+                        onClick={() => setTiltPreset(50)}
+                      >
+                        지붕
+                      </button>
+                    </div>
+
+                    <div className="ac-ctrl-pair">
+                      <button type="button" onClick={() => adjustHeightPlacement(-0.26)} title="높이 내림">▼</button>
+                      <button type="button" onClick={() => adjustHeightPlacement(0.26)} title="높이 올림">▲</button>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="ac-mini-pill"
+                      onClick={resetPlacementAngles}
+                      aria-label="각도 초기화"
+                    >
+                      <RotateCcw size={13} />
+                    </button>
+                  </div>
+
+                  <div className="ac-diy-bottom-row">
+                    {BLOCK_SHAPES.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        className={`ac-shape-chip ${
+                          me?.carrying?.kind === 'snowblock' && me.carrying.shape === s ? 'active' : ''
+                        }`}
+                        onClick={() => changeHeldBlockShape(s)}
+                      >
+                        <BlockShapeSVG shape={s} size={16} />
+                        <span>{BLOCK_SHAPE_META[s].shortName}</span>
+                      </button>
+                    ))}
+                    <button type="button" className="ac-shape-chip danger" onClick={dropCarrying}>
+                      놓기
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           )}
 
-          {/* Bottom-Right NookPhone App Cluster + Juicy Smart Main Button */}
-          <div className="ac-right-cluster">
-            <div className="ac-app-row">
-              <button
-                type="button"
-                className="ac-app-btn"
-                onClick={recenterCamera}
-                aria-label="카메라 정면"
-                title="시점 정면"
-              >
-                <Compass size={18} />
-                <span>시점</span>
-              </button>
-              <button
-                type="button"
-                className="ac-app-btn"
-                onClick={() => setGuideOpen(true)}
-                aria-label="이글루 가이드"
-              >
-                <CircleDot size={18} />
-                <span>가이드</span>
-              </button>
-              <button
-                type="button"
-                className="ac-app-btn"
-                onClick={undoNearestPlacedBlock}
-                aria-label="블록 회수"
-              >
-                <Undo2 size={18} />
-                <span>회수</span>
-              </button>
-              <button
-                type="button"
-                className="ac-app-btn"
-                onClick={() => setEmoteOpen(true)}
-                aria-label="소통과 이모트"
-              >
-                <MessageCircle size={18} />
-                <span>소통</span>
-              </button>
-            </div>
+          {/* Slim Right-Edge Mini Rail + Jump & Main Action (leaves center playfield 100% open!) */}
+          <div className="ac-right-rail">
+            <button type="button" className="ac-rail-btn" onClick={() => setGuideOpen(true)} aria-label="가이드">
+              <CircleDot size={17} />
+              <span>가이드</span>
+            </button>
+            <button type="button" className="ac-rail-btn" onClick={undoNearestPlacedBlock} aria-label="회수">
+              <Undo2 size={17} />
+              <span>회수</span>
+            </button>
+            <button type="button" className="ac-rail-btn" onClick={() => setEmoteOpen(true)} aria-label="소통">
+              <MessageCircle size={17} />
+              <span>소통</span>
+            </button>
+          </div>
+
+          <div className="ac-bottom-right-actions">
+            <button
+              type="button"
+              className="ac-jump-btn"
+              onClick={triggerJump}
+              aria-label="점프"
+              title="점프"
+            >
+              <ArrowUp size={20} />
+              <span>점프</span>
+            </button>
 
             <button
               type="button"
@@ -498,7 +456,7 @@ export const MobileHUD: React.FC = () => {
               onClick={triggerPrimaryAction}
             >
               <span className="ac-main-icon">
-                <ActionSVG type={contextAction.type} size={28} />
+                <ActionSVG type={contextAction.type} size={26} />
               </span>
               <span className="ac-main-copy">
                 <span className="ac-main-label">{contextAction.label}</span>
@@ -511,6 +469,7 @@ export const MobileHUD: React.FC = () => {
         </>
       )}
 
+      <InviteModal open={inviteOpen} onClose={() => setInviteOpen(false)} />
       <CarveShapeModal />
       <EmoteChatDrawer open={emoteOpen} onClose={() => setEmoteOpen(false)} />
       <IglooGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />

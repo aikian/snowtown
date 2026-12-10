@@ -137,6 +137,7 @@ export interface BlockPlacementState {
   tiltX: number;
   heightOffset: number;
   snapAssist: boolean;
+  isSnapped: boolean;
   selectedShape: BlockShape;
   previewX: number;
   previewY: number;
@@ -166,8 +167,36 @@ export interface ContextAction {
   secondaryTargetId?: string;
 }
 
+export type NetworkMode = 'solo' | 'server' | 'local';
+
+export interface InviteInfo {
+  valid: boolean;
+  inviteToken: string;
+  roomCode: string;
+  hostName: string;
+  networkMode: 'server' | 'local';
+  playerCount: number;
+  onlineServerPlayers: number;
+  maxServerPlayers: number;
+  queueLength: number;
+  sameNetwork?: boolean;
+}
+
+export interface QueueState {
+  position: number;
+  ahead: number;
+  totalQueued: number;
+  online: number;
+  max: number;
+}
+
 export interface RoomSnapshot {
   roomCode: string;
+  inviteToken: string;
+  hostName: string;
+  networkMode: 'server' | 'local';
+  onlineServerPlayers: number;
+  maxServerPlayers: number;
   timeOfDay: TimeOfDay;
   players: Record<string, PlayerState>;
   snowballs: SnowballState[];

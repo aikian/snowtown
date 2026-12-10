@@ -2,6 +2,7 @@ import express from 'express';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import cors from 'cors';
 import { Server } from 'socket.io';
@@ -10,13 +11,114 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const BASE_PATH = '/snowtown';
+const MAX_SERVER_PLAYERS = 30;
+
 const app = express();
+app.set('trust proxy', true);
 app.use(cors());
 
 const distDir = path.resolve(__dirname, '../dist');
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, rooms: rooms.size }));
-app.get(`${BASE_PATH}/api/health`, (_req, res) => res.json({ ok: true, rooms: rooms.size }));
+const rooms = new Map(); // roomCode -> Room
+const invites = new Map(); // inviteToken -> { roomCode, createdAt }
+const serverQueue = []; // [{ socketId, socket, payload, enqueuedAt }]
+
+function getClientIp(reqOrHeaders, fallbackAddr = '') {
+  const h = reqOrHeaders || {};
+  const cfIp = h['cf-connecting-ip'];
+  const xff = h['x-forwarded-for'];
+  const raw =
+    (Array.isArray(cfIp) ? cfIp[0] : cfIp) ||
+    (typeof xff === 'string' ? xff.split(',')[0].trim() : '') ||
+    fallbackAddr ||
+    'local';
+  return String(raw).replace(/^::ffff:/, '').trim();
+}
+
+function countOnlineServerPlayers() {
+  let count = 0;
+  for (const room of rooms.values()) {
+    if (room.networkMode === 'server') {
+      count += Object.keys(room.players).length;
+    }
+  }
+  return count;
+}
+
+function randomCode(len = 4) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
+function makeInviteToken(roomCode) {
+  const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
+  const token = `SNOW-${roomCode}-${suffix}`;
+  invites.set(token, { roomCode, createdAt: Date.now() });
+  return token;
+}
+
+function getNearbyRoomsForIp(ip) {
+  const list = [];
+  for (const room of rooms.values()) {
+    if (room.networkMode === 'local' && room.ownerIp === ip && Object.keys(room.players).length > 0) {
+      list.push({
+        roomCode: room.roomCode,
+        hostName: room.hostName,
+        playerCount: Object.keys(room.players).length,
+      });
+    }
+  }
+  return list;
+}
+
+function statusHandler(req, res) {
+  const ip = getClientIp(req.headers, req.socket?.remoteAddress);
+  res.json({
+    ok: true,
+    onlineServerPlayers: countOnlineServerPlayers(),
+    maxServerPlayers: MAX_SERVER_PLAYERS,
+    queueLength: serverQueue.length,
+    rooms: rooms.size,
+    nearbyRooms: getNearbyRoomsForIp(ip),
+  });
+}
+
+function inviteInfoHandler(req, res) {
+  const token = String(req.params.token || '').trim().toUpperCase();
+  const inv = invites.get(token);
+  const room = inv ? rooms.get(inv.roomCode) : null;
+  if (!inv || !room) {
+    return res.json({
+      valid: false,
+      inviteToken: token,
+      onlineServerPlayers: countOnlineServerPlayers(),
+      maxServerPlayers: MAX_SERVER_PLAYERS,
+      queueLength: serverQueue.length,
+    });
+  }
+  const ip = getClientIp(req.headers, req.socket?.remoteAddress);
+  return res.json({
+    valid: true,
+    inviteToken: token,
+    roomCode: room.roomCode,
+    hostName: room.hostName,
+    networkMode: room.networkMode,
+    playerCount: Object.keys(room.players).length,
+    onlineServerPlayers: countOnlineServerPlayers(),
+    maxServerPlayers: MAX_SERVER_PLAYERS,
+    queueLength: serverQueue.length,
+    sameNetwork: room.networkMode === 'local' ? room.ownerIp === ip : true,
+  });
+}
+
+app.get('/api/health', statusHandler);
+app.get(`${BASE_PATH}/api/health`, statusHandler);
+app.get('/api/status', statusHandler);
+app.get(`${BASE_PATH}/api/status`, statusHandler);
+app.get('/api/invite/:token', inviteInfoHandler);
+app.get(`${BASE_PATH}/api/invite/:token`, inviteInfoHandler);
 
 if (fs.existsSync(distDir)) {
   app.use(BASE_PATH, express.static(distDir, { maxAge: '1h', index: 'index.html' }));
@@ -27,16 +129,9 @@ const server = http.createServer(app);
 const io = new Server(server, {
   path: '/socket.io',
   cors: { origin: '*' },
+  pingInterval: 20000,
+  pingTimeout: 20000,
 });
-
-const rooms = new Map();
-
-function randomRoomCode() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let out = '';
-  for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
-  return out;
-}
 
 function defaultProps() {
   return [
@@ -56,15 +151,16 @@ function defaultProps() {
   ];
 }
 
-function createRoom(code) {
+function createRoom({ code, hostName, networkMode, ownerIp }) {
   const now = Date.now();
+  const inviteToken = makeInviteToken(code);
   const guide = {
     id: `guide-${code}`,
     x: -10.5,
     z: -8.5,
     radius: 2.8,
     size: 'party',
-    label: '협동 이글루 광장',
+    label: networkMode === 'local' ? '와이파이 협동 이글루' : '스노우타운 협동 이글루',
   };
   const starterPlaced = [0, 1, 2, 3, 4].map((i) => {
     const angle = Math.PI * 0.55 + i * 0.39;
@@ -83,6 +179,10 @@ function createRoom(code) {
 
   const room = {
     roomCode: code,
+    inviteToken,
+    hostName,
+    networkMode, // 'server' | 'local'
+    ownerIp,
     timeOfDay: 'morning',
     players: {},
     snowballs: [
@@ -127,6 +227,88 @@ function createRoom(code) {
   return room;
 }
 
+function serializeSnapshot(room) {
+  return {
+    roomCode: room.roomCode,
+    inviteToken: room.inviteToken,
+    hostName: room.hostName,
+    networkMode: room.networkMode,
+    onlineServerPlayers: countOnlineServerPlayers(),
+    maxServerPlayers: MAX_SERVER_PLAYERS,
+    timeOfDay: room.timeOfDay,
+    players: room.players,
+    snowballs: room.snowballs,
+    snowmen: room.snowmen,
+    placedBlocks: room.placedBlocks,
+    iglooGuides: room.iglooGuides,
+    snowBlocks: room.snowBlocks,
+    props: room.props,
+  };
+}
+
+function broadcastServerCapacity() {
+  const online = countOnlineServerPlayers();
+  io.emit('server:capacity', {
+    onlineServerPlayers: online,
+    maxServerPlayers: MAX_SERVER_PLAYERS,
+    queueLength: serverQueue.length,
+  });
+  // Update everyone currently in the waiting queue with their exact remaining count!
+  serverQueue.forEach((entry, idx) => {
+    entry.socket.emit('queue:update', {
+      position: idx + 1,
+      ahead: idx,
+      totalQueued: serverQueue.length,
+      online,
+      max: MAX_SERVER_PLAYERS,
+    });
+  });
+}
+
+function removeFromQueue(socketId) {
+  const idx = serverQueue.findIndex((e) => e.socketId === socketId);
+  if (idx >= 0) {
+    serverQueue.splice(idx, 1);
+    broadcastServerCapacity();
+  }
+}
+
+function admitPlayerIntoRoom(socket, room, { name, appearance }, setCurrentCode) {
+  setCurrentCode(room.roomCode);
+  socket.join(room.roomCode);
+
+  const spawnAngle = Math.random() * Math.PI * 2;
+  const player = {
+    id: socket.id,
+    name: (name || '눈토끼').slice(0, 14),
+    x: Math.cos(spawnAngle) * 6.4,
+    y: 0,
+    z: Math.sin(spawnAngle) * 6.4,
+    rotY: Math.PI,
+    speed: 0,
+    appearance: { hatStyle: 'beanie', ...appearance },
+    carrying: null,
+    pushingSnowballId: null,
+    emote: null,
+    chat: null,
+    sitting: false,
+  };
+  room.players[socket.id] = player;
+
+  socket.emit('room:snapshot', serializeSnapshot(room));
+  socket.to(room.roomCode).emit('player:joined', player);
+  broadcastServerCapacity();
+}
+
+function tryPromoteQueue() {
+  while (serverQueue.length > 0 && countOnlineServerPlayers() < MAX_SERVER_PLAYERS) {
+    const next = serverQueue.shift();
+    if (!next || !next.socket.connected) continue;
+    next.admit();
+  }
+  broadcastServerCapacity();
+}
+
 // Gentle server-side melting tick for all active rooms
 setInterval(() => {
   const now = Date.now();
@@ -162,35 +344,101 @@ setInterval(() => {
 
 io.on('connection', (socket) => {
   let currentCode = null;
+  const clientIp = getClientIp(socket.handshake.headers, socket.handshake.address);
 
-  socket.on('room:join', ({ roomCode, name, appearance }) => {
-    const code = (roomCode || '').trim().toUpperCase() || randomRoomCode();
-    let room = rooms.get(code);
-    if (!room) room = createRoom(code);
-
+  const setCurrentCode = (code) => {
     currentCode = code;
-    socket.join(code);
+  };
 
-    const spawnAngle = Math.random() * Math.PI * 2;
-    const player = {
-      id: socket.id,
-      name: (name || '눈토끼').slice(0, 14),
-      x: Math.cos(spawnAngle) * 6.4,
-      y: 0,
-      z: Math.sin(spawnAngle) * 6.4,
-      rotY: Math.PI,
-      speed: 0,
-      appearance: { hatStyle: 'beanie', ...appearance },
-      carrying: null,
-      pushingSnowballId: null,
-      emote: null,
-      chat: null,
-      sitting: false,
+  socket.on('room:join', (payload = {}) => {
+    const {
+      action = 'create', // 'create' | 'join'
+      networkMode = 'server', // 'server' | 'local'
+      inviteToken = '',
+      name = '눈토끼',
+      appearance = {},
+    } = payload;
+
+    const cleanName = String(name || '눈토끼').trim().slice(0, 14) || '눈토끼';
+    const cleanToken = String(inviteToken || '').trim().toUpperCase();
+
+    // 1. Joining an existing room REQUIRES a valid invite ticket!
+    if (action === 'join') {
+      const inv = invites.get(cleanToken);
+      const room = inv ? rooms.get(inv.roomCode) : null;
+      if (!inv || !room) {
+        socket.emit('room:error', {
+          code: 'INVITE_REQUIRED',
+          message: '유효한 초대장이 필요해요! 친구에게 [공유하기]로 초대장을 받아 입장해 주세요.',
+        });
+        return;
+      }
+
+      // Local Wi-Fi / Hotspot check (warn only if different network, still allow with valid ticket OR prefer same network!)
+      if (room.networkMode === 'server' && countOnlineServerPlayers() >= MAX_SERVER_PLAYERS) {
+        removeFromQueue(socket.id);
+        serverQueue.push({
+          socketId: socket.id,
+          socket,
+          enqueuedAt: Date.now(),
+          admit: () => {
+            const targetRoom = rooms.get(room.roomCode);
+            if (!targetRoom) {
+              socket.emit('room:error', {
+                code: 'ROOM_CLOSED',
+                message: '초대받은 마을이 닫혔어요. 새 마을을 만들어 보세요!',
+              });
+              return;
+            }
+            admitPlayerIntoRoom(socket, targetRoom, { name: cleanName, appearance }, setCurrentCode);
+          },
+        });
+        broadcastServerCapacity();
+        return;
+      }
+
+      admitPlayerIntoRoom(socket, room, { name: cleanName, appearance }, setCurrentCode);
+      return;
+    }
+
+    // 2. Creating a brand-new room (Host receives a fresh shareable Invite Ticket!)
+    const targetMode = networkMode === 'local' ? 'local' : 'server';
+
+    const createAndAdmit = () => {
+      let code = randomCode(4);
+      while (rooms.has(code)) code = randomCode(4);
+      const room = createRoom({
+        code,
+        hostName: cleanName,
+        networkMode: targetMode,
+        ownerIp: clientIp,
+      });
+      admitPlayerIntoRoom(socket, room, { name: cleanName, appearance }, setCurrentCode);
     };
-    room.players[socket.id] = player;
 
-    socket.emit('room:snapshot', room);
-    socket.to(code).emit('player:joined', player);
+    if (targetMode === 'server' && countOnlineServerPlayers() >= MAX_SERVER_PLAYERS) {
+      removeFromQueue(socket.id);
+      serverQueue.push({
+        socketId: socket.id,
+        socket,
+        enqueuedAt: Date.now(),
+        admit: createAndAdmit,
+      });
+      broadcastServerCapacity();
+      return;
+    }
+
+    createAndAdmit();
+  });
+
+  socket.on('queue:leave', () => {
+    removeFromQueue(socket.id);
+  });
+
+  // WebRTC LAN P2P Signaling for Same Wi-Fi / Hotspot direct peer connection!
+  socket.on('webrtc:signal', ({ to, data }) => {
+    if (!currentCode || !to) return;
+    io.to(to).emit('webrtc:signal', { from: socket.id, data });
   });
 
   socket.on('player:move', (data) => {
@@ -383,19 +631,30 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    removeFromQueue(socket.id);
     if (!currentCode) return;
     const room = rooms.get(currentCode);
     if (!room) return;
+    const wasServerMode = room.networkMode === 'server';
     delete room.players[socket.id];
     socket.to(currentCode).emit('player:left', { id: socket.id });
+
     if (Object.keys(room.players).length === 0) {
       const codeToCheck = currentCode;
+      const tokenToCheck = room.inviteToken;
       setTimeout(() => {
         const r = rooms.get(codeToCheck);
         if (r && Object.keys(r.players).length === 0) {
           rooms.delete(codeToCheck);
+          invites.delete(tokenToCheck);
         }
-      }, 60000);
+      }, 120000);
+    }
+
+    if (wasServerMode) {
+      tryPromoteQueue();
+    } else {
+      broadcastServerCapacity();
     }
   });
 });

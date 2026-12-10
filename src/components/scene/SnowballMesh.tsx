@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
@@ -48,10 +48,12 @@ interface SnowballMeshProps {
 }
 
 export const SnowballMesh: React.FC<SnowballMeshProps> = ({ ball }) => {
-  const { snowballsRef, photoMode } = useGame();
+  const { snowballsRef, localPlayerRef, photoMode } = useGame();
   const groupRef = useRef<THREE.Group>(null);
   const sphereRef = useRef<THREE.Mesh>(null);
   const auraRef = useRef<THREE.Mesh>(null);
+  const [isNearby, setIsNearby] = useState(false);
+  const lastCheckRef = useRef(0);
 
   useFrame(({ clock }) => {
     const live = snowballsRef.current.find((b) => b.id === ball.id);
@@ -65,6 +67,14 @@ export const SnowballMesh: React.FC<SnowballMeshProps> = ({ ball }) => {
       auraRef.current.scale.set(live.radius * 1.25 * pulse, live.radius * 1.25 * pulse, 1);
       auraRef.current.position.y = -live.radius + 0.03;
     }
+
+    const now = clock.elapsedTime;
+    if (now - lastCheckRef.current > 0.2) {
+      lastCheckRef.current = now;
+      const me = localPlayerRef.current;
+      const near = Math.hypot(live.x - me.x, live.z - me.z) < live.radius + 3.6;
+      setIsNearby((prev) => (prev === near ? prev : near));
+    }
   });
 
   const isCoop = ball.pushers.length >= 2;
@@ -74,13 +84,11 @@ export const SnowballMesh: React.FC<SnowballMeshProps> = ({ ball }) => {
 
   return (
     <group ref={groupRef} position={[ball.x, ball.radius, ball.z]}>
-      {/* Main tactile bumpy snow sphere */}
       <mesh ref={sphereRef} castShadow receiveShadow scale={ball.radius}>
         <icosahedronGeometry args={[1, 3]} />
         <meshStandardMaterial color="#ffffff" roughness={0.82} metalness={0.02} />
       </mesh>
 
-      {/* Soft contact shadow / carve-ready ring / co-op golden glow */}
       <mesh
         ref={auraRef}
         rotation={[-Math.PI / 2, 0, 0]}
@@ -88,17 +96,17 @@ export const SnowballMesh: React.FC<SnowballMeshProps> = ({ ball }) => {
       >
         <ringGeometry args={[0.78, 1.0, 24]} />
         <meshBasicMaterial
-          color={isCoop ? '#ffd166' : canCarve ? '#6ecbff' : '#9bb5ce'}
+          color={isCoop ? '#f2b84b' : canCarve ? '#3ec495' : '#9bb5ce'}
           transparent
-          opacity={isCoop ? 0.8 : canCarve ? 0.5 : 0.25}
+          opacity={isCoop ? 0.85 : canCarve ? 0.52 : 0.25}
           side={THREE.DoubleSide}
         />
       </mesh>
 
-      {/* Helpful size badge when big enough to carve or co-op boosting */}
-      {!photoMode && (canCarve || isCoop) && (
+      {/* Only show floating label when player is nearby or co-op boosting — zero screen clutter! */}
+      {!photoMode && (isCoop || (canCarve && isNearby)) && (
         <Html
-          position={[0, ball.radius + 0.45, 0]}
+          position={[0, ball.radius + 0.48, 0]}
           center
           distanceFactor={14}
           zIndexRange={[1, 8]}
@@ -106,10 +114,10 @@ export const SnowballMesh: React.FC<SnowballMeshProps> = ({ ball }) => {
         >
           <div className={`ball-badge ${isCoop ? 'coop' : isGiant ? 'giant' : ''}`}>
             {isCoop
-              ? `✨ 협동 x${ball.pushers.length}!`
+              ? `협동 가속 x${ball.pushers.length}`
               : isGiant
-              ? `🏔️ 초대형 (${Math.round(ball.radius * 200)}cm · 블록 ${carveCount}개)`
-              : `🧱 블록 ${carveCount}개 가능`}
+              ? `초대형 · 블록 ${carveCount}개`
+              : `블록 ${carveCount}개 가능`}
           </div>
         </Html>
       )}

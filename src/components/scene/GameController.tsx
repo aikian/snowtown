@@ -14,10 +14,17 @@ import {
 } from '../../utils/worldData';
 import { BLOCK_SHAPE_META, BLOCK_UNIT, CARVE_MIN_RADIUS, getBlocksFromSnowballRadius } from '../../utils/blockShapes';
 import { sound } from '../../utils/sound';
+import { emitSnowVfx } from './SnowVfxSystem';
 
 const MAX_SOLO_RADIUS = 1.9;
 const MAX_COOP_RADIUS = 2.45;
 const MIN_SNOWBALL_RADIUS = 0.16;
+const BASE_FOV = 45;
+
+function pseudoNoise(t: number, seed: number): number {
+  const x = Math.sin(t * 12.9898 + seed * 78.233) * 43758.5453;
+  return (x - Math.floor(x)) * 2 - 1;
+}
 
 export const GameController: React.FC = () => {
   const {
@@ -35,12 +42,14 @@ export const GameController: React.FC = () => {
     propsRef,
     thrownRef,
     placementRef,
+    juiceRef,
     setContextAction,
     syncLocalPlayerTransform,
     syncSnowballPush,
     syncMeltStep,
     addSnowTrail,
     triggerPrimaryAction,
+    triggerJump,
     rotatePlacement,
     tiltPlacement,
     adjustHeightPlacement,
@@ -48,12 +57,21 @@ export const GameController: React.FC = () => {
 
   const { camera } = useThree();
   const keysRef = useRef<Record<string, boolean>>({});
-  const velRef = useRef({ x: 0, z: 0 });
+  const velRef = useRef({ x: 0, y: 0, z: 0 });
+  const playerYRef = useRef(0);
   const camPosRef = useRef(new THREE.Vector3(0, 10, 16));
   const camLookRef = useRef(new THREE.Vector3(0, 1.2, 4));
   const lastActionCheckRef = useRef(0);
   const lastActionKeyRef = useRef('');
   const lastMeltRef = useRef(0);
+  const lastStepVfxRef = useRef(0);
+  const reducedMotionRef = useRef(false);
+
+  useEffect(() => {
+    reducedMotionRef.current =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }, []);
 
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
@@ -63,6 +81,8 @@ export const GameController: React.FC = () => {
       if (e.code === 'Space' || e.code === 'KeyE') {
         e.preventDefault();
         triggerPrimaryAction();
+      } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyJ') {
+        triggerJump();
       } else if (e.code === 'KeyQ') {
         rotatePlacement(-15);
       } else if (e.code === 'KeyR') {
@@ -92,21 +112,20 @@ export const GameController: React.FC = () => {
       window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [adjustHeightPlacement, joyRef, rotatePlacement, tiltPlacement, triggerPrimaryAction]);
+  }, [adjustHeightPlacement, joyRef, rotatePlacement, tiltPlacement, triggerJump, triggerPrimaryAction]);
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05);
     const me = localPlayerRef.current;
 
     if (!joined) {
-      // Sweeping scenic Animal Crossing village panorama on title screen
       const t = clock.elapsedTime * 0.11;
       camera.position.set(Math.sin(t) * 24, 11.2, Math.cos(t) * 24);
       camera.lookAt(-2, 1.8, -4);
       return;
     }
 
-    // 1. Movement input (Virtual Joystick + Keyboard)
+    // 1. Movement input
     let inX = joyRef.current.active ? joyRef.current.x : 0;
     let inY = joyRef.current.active ? joyRef.current.y : 0;
     if (!joyRef.current.active) {
@@ -130,14 +149,36 @@ export const GameController: React.FC = () => {
     const inputMag = Math.min(1, Math.hypot(worldDirX, worldDirZ));
 
     const surface = getSurfaceType(me.x, me.z);
-    // Breezier walk speed for the bigger 50m winter town!
-    const baseSpeed = me.carrying ? 4.4 : 5.7;
+    const baseSpeed = me.carrying ? 4.5 : 5.8;
     const targetVx = worldDirX * baseSpeed;
     const targetVz = worldDirZ * baseSpeed;
 
-    const accel = surface === 'ice' ? 2.5 : 14.5;
+    const accel = surface === 'ice' ? 2.5 : 15.0;
     velRef.current.x += (targetVx - velRef.current.x) * (1 - Math.exp(-accel * dt));
     velRef.current.z += (targetVz - velRef.current.z) * (1 - Math.exp(-accel * dt));
+
+    // Joyful hop/jump physics with volume-preserving squash & stretch!
+    if (juiceRef.current.jumpRequested) {
+      juiceRef.current.jumpRequested = false;
+      if (playerYRef.current <= 0.02) {
+        velRef.current.y = 6.9;
+        juiceRef.current.squashY = 1.2;
+        sound.playPop(540);
+        emitSnowVfx(me.x, 0.05, me.z, 'step');
+      }
+    }
+
+    if (playerYRef.current > 0 || velRef.current.y > 0) {
+      playerYRef.current += velRef.current.y * dt;
+      velRef.current.y -= 21 * dt;
+      if (playerYRef.current <= 0) {
+        playerYRef.current = 0;
+        velRef.current.y = 0;
+        juiceRef.current.squashY = 0.82;
+        sound.playSnowCrunch(true);
+        emitSnowVfx(me.x, 0.04, me.z, 'land');
+      }
+    }
 
     let nx = me.x + velRef.current.x * dt;
     let nz = me.z + velRef.current.z * dt;
@@ -152,7 +193,6 @@ export const GameController: React.FC = () => {
       nRotY += diff * (1 - Math.exp(-15 * dt));
     }
 
-    // Island boundary clamp
     const distFromCenter = Math.hypot(nx, nz);
     if (distFromCenter > ISLAND_RADIUS - 1.8) {
       const clamp = (ISLAND_RADIUS - 1.8) / distFromCenter;
@@ -180,16 +220,21 @@ export const GameController: React.FC = () => {
       resolveCircle(sm.x, sm.z, smR * 0.86);
     }
     for (const pb of placedBlocksRef.current) {
-      if (pb.y < 1.0 && pb.shape !== 'arch') {
-        resolveCircle(pb.x, pb.z, 0.36);
+      if (pb.y < 0.95 && pb.shape !== 'arch' && playerYRef.current < 0.48) {
+        resolveCircle(pb.x, pb.z, 0.34);
       }
     }
 
-    if (moveSpeed > 1.2 && surface === 'snow') {
+    const nowPerf = performance.now();
+    if (moveSpeed > 1.3 && surface === 'snow' && playerYRef.current < 0.05) {
       sound.playSnowCrunch(false);
+      if (nowPerf - lastStepVfxRef.current > 240) {
+        lastStepVfxRef.current = nowPerf;
+        emitSnowVfx(nx, 0.02, nz, 'step');
+      }
     }
 
-    // 2. Super Smooth Soft-Magnet Snowball Rolling (effortless on mobile joystick!)
+    // 2. Smooth Soft-Magnet Snowball Rolling
     let pushingId: string | null = null;
     const nowMs = Date.now();
 
@@ -209,12 +254,11 @@ export const GameController: React.FC = () => {
           if (pushDot > 0.05 || inputMag > 0.1) {
             const isCoop = ball.pushers.length >= 2;
             const maxR = isCoop ? MAX_COOP_RADIUS : MAX_SOLO_RADIUS;
-            const weightFactor = Math.max(0.52, 1.16 - ball.radius * 0.24) * (isCoop ? 1.45 : 1.0);
+            const weightFactor = Math.max(0.54, 1.16 - ball.radius * 0.24) * (isCoop ? 1.45 : 1.0);
             const pushSpeed = Math.max(moveSpeed, 1.8) * weightFactor;
 
-            // Strong steering follow makes steering snowballs with a thumbstick super intuitive!
-            const blendX = dirX * 0.32 + worldDirX * 0.68;
-            const blendZ = dirZ * 0.32 + worldDirZ * 0.68;
+            const blendX = dirX * 0.3 + worldDirX * 0.7;
+            const blendZ = dirZ * 0.3 + worldDirZ * 0.7;
             const bLen = Math.hypot(blendX, blendZ) || 1;
             const moveX = (blendX / bLen) * pushSpeed * dt;
             const moveZ = (blendZ / bLen) * pushSpeed * dt;
@@ -237,7 +281,7 @@ export const GameController: React.FC = () => {
 
             const ballSurf = getSurfaceType(ball.x, ball.z);
             if (ballSurf === 'snow') {
-              const growthRate = isCoop ? 0.068 : 0.046;
+              const growthRate = isCoop ? 0.068 : 0.048;
               ball.radius = Math.min(maxR, ball.radius + rolledDist * growthRate);
               addSnowTrail(ball.x, ball.z, ball.radius * 0.85);
               if (rolledDist > 0.01) sound.playSnowCrunch(ball.radius > 0.8);
@@ -277,7 +321,7 @@ export const GameController: React.FC = () => {
       }
     }
 
-    // 3. Thrown snowballs
+    // 3. Thrown snowballs with splat snow burst
     if (thrownRef.current.length > 0) {
       const alive = [];
       for (const tb of thrownRef.current) {
@@ -290,18 +334,24 @@ export const GameController: React.FC = () => {
           if (p.id !== tb.fromId && Math.hypot(p.x - tb.x, p.z - tb.z) < 0.65 && tb.y < 1.8) {
             p.snowHitUntil = Date.now() + 2600;
             sound.playPop(340);
+            emitSnowVfx(tb.x, tb.y, tb.z, 'splat');
             hit = true;
             break;
           }
         }
-        if (!hit && tb.y > 0.1 && Date.now() - tb.createdAt < 2500) {
+        if (hit) continue;
+        if (tb.y <= 0.14) {
+          emitSnowVfx(tb.x, 0.12, tb.z, 'splat');
+          continue;
+        }
+        if (Date.now() - tb.createdAt < 2500) {
           alive.push(tb);
         }
       }
       thrownRef.current = alive;
     }
 
-    // 4. Slow Melting Over Time (solo mode; online mode melts authoritatively on server)
+    // 4. Slow Melting Over Time (solo mode)
     if (mode === 'solo' && nowMs - lastMeltRef.current > 1000) {
       lastMeltRef.current = nowMs;
       let changed = false;
@@ -334,57 +384,123 @@ export const GameController: React.FC = () => {
       }
     }
 
-    // 5. Freeform Snow Block Live Ghost Preview (with optional gentle Snap Assist!)
+    // 5. PRECISION + FREEFORM Snow Block Magnetic Snapping Solver!
     if (me.carrying?.kind === 'snowblock') {
       const p = placementRef.current;
-      const dist = 1.75;
+      const dist = 1.85;
       let gx = nx + Math.sin(nRotY) * dist;
       let gz = nz + Math.cos(nRotY) * dist;
+      let gy = BLOCK_UNIT.height * 0.5 + p.heightOffset;
       let rotY = nRotY + p.rotOffset;
+      let snapped = false;
 
-      if (p.snapAssist) {
-        gx = Math.round(gx * 4) / 4;
-        gz = Math.round(gz * 4) / 4;
-        const step = Math.PI / 12; // clean 15-deg snap when snapAssist is active!
-        rotY = Math.round(rotY / step) * step;
+      if (p.snapAssist && placedBlocksRef.current.length > 0) {
+        // Find nearest placed block to the player's aim point
+        let nearest = null as (typeof placedBlocksRef.current)[number] | null;
+        let nearestDist = 1.45;
+        for (const pb of placedBlocksRef.current) {
+          const hd = Math.hypot(pb.x - gx, pb.z - gz);
+          if (hd < nearestDist) {
+            nearestDist = hd;
+            nearest = pb;
+          }
+        }
+
+        if (nearest) {
+          if (nearestDist < 0.62) {
+            // CASE A: Stack cleanly ON TOP of the block (with corbeled inward dome step if tilted!)
+            const inwardStep = p.tiltX > 0.15 ? Math.sin(p.tiltX) * 0.24 : 0;
+            const normX = -Math.sin(nearest.rotY);
+            const normZ = -Math.cos(nearest.rotY);
+            gx = nearest.x + normX * inwardStep;
+            gz = nearest.z + normZ * inwardStep;
+            gy = nearest.y + BLOCK_UNIT.height + p.heightOffset;
+            rotY = nearest.rotY + p.rotOffset;
+            snapped = true;
+          } else {
+            // CASE B: Edge-to-Edge magnetic snap along left or right tangent!
+            const tanX = Math.cos(nearest.rotY);
+            const tanZ = -Math.sin(nearest.rotY);
+            const relX = gx - nearest.x;
+            const relZ = gz - nearest.z;
+            const side = relX * tanX + relZ * tanZ >= 0 ? 1 : -1;
+            const spacing = BLOCK_UNIT.width * 0.96;
+
+            // Curved blocks automatically arc around the ring (~23 deg) so circular igloos lock together like magic!
+            const curveStep = me.carrying.shape === 'curved' ? side * -0.4 : 0;
+            const midRot = nearest.rotY + curveStep * 0.5;
+            const stepX = Math.cos(midRot) * spacing * side;
+            const stepZ = -Math.sin(midRot) * spacing * side;
+
+            gx = nearest.x + stepX;
+            gz = nearest.z + stepZ;
+            gy = nearest.y + p.heightOffset;
+            rotY = nearest.rotY + curveStep + p.rotOffset;
+            snapped = true;
+          }
+        }
       }
 
-      let supportTopY = 0;
-      for (const pb of placedBlocksRef.current) {
-        const hDist = Math.hypot(pb.x - gx, pb.z - gz);
-        if (hDist < 0.72) {
-          const topY = pb.y + BLOCK_UNIT.height * 0.5;
-          if (topY > supportTopY) supportTopY = topY;
+      if (!snapped) {
+        // Fallback: check vertical support stack under freeform aim point
+        let supportTopY = 0;
+        for (const pb of placedBlocksRef.current) {
+          if (Math.hypot(pb.x - gx, pb.z - gz) < 0.72) {
+            const topY = pb.y + BLOCK_UNIT.height * 0.5;
+            if (topY > supportTopY) supportTopY = topY;
+          }
+        }
+        gy = supportTopY + BLOCK_UNIT.height * 0.5 + p.heightOffset;
+        if (p.snapAssist) {
+          const step = Math.PI / 12;
+          rotY = Math.round(rotY / step) * step;
         }
       }
 
       p.previewX = gx;
+      p.previewY = gy;
       p.previewZ = gz;
-      p.previewY = supportTopY + BLOCK_UNIT.height * 0.5 + p.heightOffset;
       p.previewRotY = rotY;
       p.previewTiltX = p.tiltX;
+      p.isSnapped = snapped;
     }
 
-    syncLocalPlayerTransform(nx, 0, nz, nRotY, moveSpeed, pushingId);
+    syncLocalPlayerTransform(nx, playerYRef.current, nz, nRotY, moveSpeed, pushingId);
 
-    // 6. Smooth Follow Camera
+    // 6. Smooth Follow Camera + Subtle Kinesthetic Game Feel (FOV punch & cozy trauma micro-shake)
     const zoom = cameraZoomRef.current;
-    const camDist = 11.6 * zoom;
-    const camHeight = 7.6 * zoom;
+    const camDist = 11.4 * zoom;
+    const camHeight = 7.5 * zoom;
     const desiredCamPos = new THREE.Vector3(
       nx + Math.sin(yaw) * camDist,
-      camHeight,
+      camHeight + playerYRef.current * 0.35,
       nz + Math.cos(yaw) * camDist
     );
-    const desiredLook = new THREE.Vector3(nx, 1.15, nz);
+    const desiredLook = new THREE.Vector3(nx, 1.18 + playerYRef.current * 0.35, nz);
 
     camPosRef.current.lerp(desiredCamPos, 1 - Math.exp(-7.5 * dt));
     camLookRef.current.lerp(desiredLook, 1 - Math.exp(-9.5 * dt));
     camera.position.copy(camPosRef.current);
     camera.lookAt(camLookRef.current);
 
+    if (!reducedMotionRef.current) {
+      const j = juiceRef.current;
+      if (j.trauma > 0.001) {
+        j.trauma = Math.max(0, j.trauma - 1.5 * dt);
+        const sh = j.trauma * j.trauma;
+        const freq = clock.elapsedTime * 28;
+        camera.position.x += 0.28 * sh * pseudoNoise(freq, 1);
+        camera.position.y += 0.22 * sh * pseudoNoise(freq, 2);
+      }
+      if (j.fovPunch > 0.01 && camera instanceof THREE.PerspectiveCamera) {
+        j.fovPunch *= Math.exp(-dt / 0.2);
+        if (j.fovPunch < 0.02) j.fovPunch = 0;
+        camera.fov = BASE_FOV + j.fovPunch;
+        camera.updateProjectionMatrix();
+      }
+    }
+
     // 7. Recompute Smart Mobile Action
-    const nowPerf = performance.now();
     if (nowPerf - lastActionCheckRef.current > 110) {
       lastActionCheckRef.current = nowPerf;
       const nextAct = computeSmartAction(

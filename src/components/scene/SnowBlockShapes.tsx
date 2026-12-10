@@ -126,25 +126,26 @@ export const SnowBlockShapeMesh: React.FC<{
   shape: BlockShape;
   ghost?: boolean;
   scale?: number;
-}> = ({ shape, ghost = false, scale = 1 }) => {
+  snapped?: boolean;
+}> = ({ shape, ghost = false, scale = 1, snapped = false }) => {
   const geo = useMemo(() => getBlockGeometry(shape), [shape]);
   const textures = useMemo(() => getProceduralTextures(), []);
   return (
     <mesh geometry={geo} scale={scale} castShadow={!ghost} receiveShadow={!ghost}>
       {ghost ? (
         <meshStandardMaterial
-          color="#67e8c3"
-          emissive="#2cc99b"
-          emissiveIntensity={0.48}
+          color={snapped ? '#52e3aa' : '#6ccfff'}
+          emissive={snapped ? '#24b882' : '#2a9ae0'}
+          emissiveIntensity={0.55}
           transparent
-          opacity={0.62}
-          roughness={0.35}
+          opacity={0.65}
+          roughness={0.3}
         />
       ) : (
         <meshStandardMaterial
           color="#f6fbff"
           bumpMap={textures.brickSnowBump}
-          bumpScale={0.02}
+          bumpScale={0.022}
           roughness={0.78}
           metalness={0.02}
         />
@@ -153,14 +154,22 @@ export const SnowBlockShapeMesh: React.FC<{
   );
 };
 
+// Live glowing preview with vertical plumb-line laser + magnetic snap feedback!
 export const BlockPlacementGhost: React.FC = () => {
   const { localPlayerRef, placementRef, players } = useGame();
   const groupRef = useRef<THREE.Group>(null);
   const tiltRef = useRef<THREE.Group>(null);
+  const meshMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const ringRef = useRef<THREE.Mesh>(null);
+  const plumbRef = useRef<THREE.Mesh>(null);
+  const ringMatRef = useRef<THREE.MeshBasicMaterial>(null);
 
   const me = players[localPlayerRef.current.id];
   const carrying = me?.carrying;
+  const geo = useMemo(
+    () => (carrying?.kind === 'snowblock' ? getBlockGeometry(carrying.shape) : null),
+    [carrying]
+  );
 
   useFrame(({ clock }) => {
     if (!groupRef.current) return;
@@ -170,27 +179,115 @@ export const BlockPlacementGhost: React.FC = () => {
     if (tiltRef.current) {
       tiltRef.current.rotation.set(p.previewTiltX, 0, 0);
     }
-    if (ringRef.current) {
-      const pulse = 1 + Math.sin(clock.elapsedTime * 5) * 0.06;
+
+    const snapped = p.isSnapped;
+    const t = clock.elapsedTime;
+    const pulse = 1 + Math.sin(t * (snapped ? 7 : 4.5)) * (snapped ? 0.05 : 0.03);
+
+    if (meshMatRef.current) {
+      meshMatRef.current.color.set(snapped ? '#52e3aa' : '#6ccfff');
+      meshMatRef.current.emissive.set(snapped ? '#1fb37d' : '#2a9ae0');
+      meshMatRef.current.opacity = snapped ? 0.72 : 0.56;
+    }
+
+    if (ringRef.current && ringMatRef.current) {
       ringRef.current.scale.set(pulse, pulse, 1);
       ringRef.current.position.set(p.previewX, 0.04, p.previewZ);
+      ringMatRef.current.color.set(snapped ? '#3ec495' : '#4db8e8');
+    }
+
+    // Plumb-line laser connecting elevated block directly down to the snow so height is 100% readable!
+    if (plumbRef.current) {
+      const h = Math.max(0.02, p.previewY - 0.04);
+      plumbRef.current.visible = h > 0.32;
+      plumbRef.current.position.set(p.previewX, 0.04 + h * 0.5, p.previewZ);
+      plumbRef.current.scale.set(1, h, 1);
     }
   });
 
-  if (carrying?.kind !== 'snowblock') return null;
+  if (carrying?.kind !== 'snowblock' || !geo) return null;
 
   return (
     <>
       <group ref={groupRef}>
         <group ref={tiltRef}>
-          <SnowBlockShapeMesh shape={carrying.shape} ghost />
+          <mesh geometry={geo}>
+            <meshStandardMaterial
+              ref={meshMatRef}
+              color="#6ccfff"
+              emissive="#2a9ae0"
+              emissiveIntensity={0.55}
+              transparent
+              opacity={0.62}
+              roughness={0.3}
+            />
+          </mesh>
         </group>
       </group>
+      <mesh ref={plumbRef} visible={false}>
+        <cylinderGeometry args={[0.025, 0.025, 1, 6]} />
+        <meshBasicMaterial color="#3ec495" transparent opacity={0.55} />
+      </mesh>
       <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
         <ringGeometry args={[0.38, 0.56, 20]} />
-        <meshBasicMaterial color="#3ec495" transparent opacity={0.7} side={THREE.DoubleSide} />
+        <meshBasicMaterial ref={ringMatRef} color="#3ec495" transparent opacity={0.72} side={THREE.DoubleSide} />
       </mesh>
     </>
+  );
+};
+
+// EaseOutBack pop-in bounce + Smart Roof Cutaway when walking inside your own igloo!
+const PlacedBlockItem: React.FC<{ block: PlacedSnowBlock }> = ({ block }) => {
+  const { localPlayerRef } = useGame();
+  const groupRef = useRef<THREE.Group>(null);
+  const matRef = useRef<THREE.MeshStandardMaterial>(null);
+  const geo = useMemo(() => getBlockGeometry(block.shape), [block.shape]);
+  const textures = useMemo(() => getProceduralTextures(), []);
+
+  useFrame(() => {
+    if (!groupRef.current) return;
+    // Bouncy volume-preserving easeOutBack pop-in over 260ms
+    const age = (Date.now() - block.createdAt) / 1000;
+    if (age < 0.26) {
+      const k = Math.max(0, Math.min(1, age / 0.26));
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      const eased = 1 + c3 * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2);
+      const sy = 0.65 + 0.35 * eased;
+      const sxz = 1 / Math.sqrt(Math.max(0.5, sy));
+      groupRef.current.scale.set(sxz, sy, sxz);
+    } else if (groupRef.current.scale.y !== 1) {
+      groupRef.current.scale.set(1, 1, 1);
+    }
+
+    // Smart Roof Cutaway: overhead blocks fade gently when player walks underneath!
+    if (matRef.current && block.y >= 1.15) {
+      const me = localPlayerRef.current;
+      const d = Math.hypot(block.x - me.x, block.z - me.z);
+      const wantFade = d < 2.25;
+      const targetOp = wantFade ? 0.26 : 1.0;
+      if (Math.abs(matRef.current.opacity - targetOp) > 0.02) {
+        matRef.current.transparent = targetOp < 0.99;
+        matRef.current.opacity += (targetOp - matRef.current.opacity) * 0.16;
+      }
+    }
+  });
+
+  return (
+    <group position={[block.x, block.y, block.z]} rotation={[0, block.rotY, 0]}>
+      <group ref={groupRef} rotation={[block.tiltX, 0, 0]}>
+        <mesh geometry={geo} castShadow receiveShadow>
+          <meshStandardMaterial
+            ref={matRef}
+            color="#f6fbff"
+            bumpMap={textures.brickSnowBump}
+            bumpScale={0.022}
+            roughness={0.78}
+            metalness={0.02}
+          />
+        </mesh>
+      </group>
+    </group>
   );
 };
 
@@ -198,11 +295,7 @@ export const PlacedBlocksLayer: React.FC<{ blocks: PlacedSnowBlock[] }> = ({ blo
   return (
     <group>
       {blocks.map((b) => (
-        <group key={b.id} position={[b.x, b.y, b.z]} rotation={[0, b.rotY, 0]}>
-          <group rotation={[b.tiltX, 0, 0]}>
-            <SnowBlockShapeMesh shape={b.shape} />
-          </group>
-        </group>
+        <PlacedBlockItem key={b.id} block={b} />
       ))}
     </group>
   );

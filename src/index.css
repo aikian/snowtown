@@ -1,7 +1,6 @@
 :root {
-  /* Authentic Animal Crossing: New Horizons NookPhone & Parchment Palette */
   --ac-parchment: #fffdf4;
-  --ac-parchment-soft: rgba(255, 253, 244, 0.94);
+  --ac-parchment-soft: rgba(255, 253, 244, 0.92);
   --ac-sand: #f4eedd;
   --ac-border: #e7dec8;
   --ac-ink: #5a4636;
@@ -12,8 +11,9 @@
   --ac-sky-deep: #369ac9;
   --ac-honey: #f2b84b;
   --ac-coral: #eb7055;
-  --ac-shadow: 0 8px 22px rgba(64, 52, 42, 0.16);
+  --ac-shadow: 0 6px 18px rgba(64, 52, 42, 0.14);
   --ac-shadow-lift: 0 14px 36px rgba(48, 66, 86, 0.24);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 * {
@@ -52,10 +52,25 @@ button {
   color: inherit;
 }
 
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 button:focus-visible,
 input:focus-visible {
   outline: 3px solid var(--ac-mint);
   outline-offset: 2px;
+}
+
+.spin {
+  animation: acSpin 0.9s linear infinite;
+}
+
+@keyframes acSpin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ==================== ANIMAL CROSSING PASSPORT LOBBY ==================== */
@@ -66,25 +81,24 @@ input:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
   background: radial-gradient(circle at center, rgba(255, 253, 244, 0.08), rgba(92, 148, 196, 0.36));
 }
 
 .ac-passport-card {
   width: 100%;
-  max-width: 416px;
-  max-height: 92dvh;
+  max-width: 420px;
+  max-height: 94dvh;
   overflow-y: auto;
   background: var(--ac-parchment);
   border: 4px solid #ffffff;
   border-radius: 30px;
   box-shadow: var(--ac-shadow-lift);
-  overflow: hidden;
 }
 
 .ac-passport-top {
   background: linear-gradient(180deg, #e7f8ef 0%, #fffdf4 100%);
-  padding: 20px 20px 14px;
+  padding: 18px 18px 12px;
   border-bottom: 2px dashed var(--ac-border);
   text-align: center;
 }
@@ -98,45 +112,106 @@ input:focus-visible {
 
 .ac-title {
   margin: 0;
-  font-size: 34px;
+  font-size: 32px;
   line-height: 1.1;
   color: var(--ac-ink);
-  letter-spacing: -0.01em;
 }
 
 .ac-subtitle {
-  margin: 8px auto 0;
-  max-width: 310px;
-  font-size: 13.5px;
-  line-height: 1.45;
+  margin: 6px auto 0;
+  max-width: 320px;
+  font-size: 13px;
+  line-height: 1.4;
   color: var(--ac-ink-soft);
 }
 
 .ac-passport-body {
-  padding: 16px 18px 20px;
+  padding: 14px 16px 18px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
+}
+
+.ac-invite-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: #e5f9f0;
+  border: 2px solid var(--ac-mint);
+  color: #1f7454;
+}
+
+.ac-invite-banner.invalid {
+  background: #fff0ec;
+  border-color: var(--ac-coral);
+  color: #b5422c;
+}
+
+.ac-inv-title {
+  font-size: 14px;
+}
+
+.ac-inv-sub {
+  font-size: 12px;
+  opacity: 0.88;
+}
+
+.ac-error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: #ffece8;
+  border: 1.5px solid #f5a998;
+  color: #b3402b;
+  font-size: 13px;
+}
+
+.ac-queue-box {
+  background: var(--ac-sand);
+  border-radius: 22px;
+  padding: 20px 16px;
+  text-align: center;
+}
+
+.ac-queue-big {
+  font-size: 32px;
+  color: var(--ac-mint-deep);
+}
+
+.ac-queue-sub {
+  margin-top: 6px;
+  font-size: 16px;
+  color: var(--ac-ink);
+}
+
+.ac-queue-meta {
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: var(--ac-ink-soft);
 }
 
 .ac-field label {
   display: block;
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--ac-ink-soft);
-  margin: 0 0 5px 4px;
+  margin: 0 0 4px 4px;
 }
 
 .ac-input {
   width: 100%;
-  height: 44px;
-  padding: 0 14px;
-  border-radius: 16px;
+  height: 42px;
+  padding: 0 13px;
+  border-radius: 15px;
   border: 2px solid var(--ac-border);
   background: #ffffff;
-  font-size: 15.5px;
+  font-size: 15px;
   color: var(--ac-ink);
   outline: none;
-  transition: border-color 0.16s;
+  transition: border-color 150ms var(--ease-out);
 }
 
 .ac-input:focus {
@@ -145,11 +220,11 @@ input:focus-visible {
 
 .ac-wardrobe-box {
   background: var(--ac-sand);
-  border-radius: 20px;
-  padding: 11px 12px;
+  border-radius: 18px;
+  padding: 10px 11px;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
 }
 
 .ac-style-tabs {
@@ -159,13 +234,13 @@ input:focus-visible {
 }
 
 .ac-style-tab {
-  height: 34px;
-  border-radius: 12px;
+  height: 32px;
+  border-radius: 11px;
   background: rgba(255, 253, 244, 0.72);
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--ac-ink-soft);
   border: 2px solid transparent;
-  transition: transform 0.1s, background 0.14s;
+  transition: transform 110ms var(--ease-out), background 140ms;
 }
 
 .ac-style-tab.active {
@@ -182,9 +257,9 @@ input:focus-visible {
 }
 
 .ac-swatch-line span {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--ac-ink-soft);
-  min-width: 42px;
+  min-width: 40px;
 }
 
 .ac-swatches {
@@ -193,12 +268,12 @@ input:focus-visible {
 }
 
 .ac-swatch {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   border: 2.5px solid #ffffff;
-  box-shadow: 0 2px 5px rgba(64, 52, 42, 0.16);
-  transition: transform 0.12s;
+  box-shadow: 0 2px 5px rgba(64, 52, 42, 0.15);
+  transition: transform 120ms var(--ease-out);
 }
 
 .ac-swatch.active {
@@ -206,36 +281,70 @@ input:focus-visible {
   border-color: var(--ac-ink);
 }
 
+.ac-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  background: var(--ac-sand);
+  padding: 4px;
+  border-radius: 16px;
+}
+
+.ac-mode-tab {
+  height: 36px;
+  border-radius: 12px;
+  font-size: 12px;
+  color: var(--ac-ink-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: background 140ms, color 140ms;
+}
+
+.ac-mode-tab.active {
+  background: #ffffff;
+  color: var(--ac-mint-deep);
+  box-shadow: 0 2px 6px rgba(64, 52, 42, 0.1);
+}
+
+.ac-mode-desc {
+  font-size: 12px;
+  color: var(--ac-ink-soft);
+  text-align: center;
+  line-height: 1.35;
+}
+
 .ac-cta-stack {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
 }
 
 .ac-coop-row {
   display: flex;
-  gap: 8px;
+  gap: 7px;
 }
 
 .ac-code-input {
   flex: 1;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-size: 14.5px;
+  letter-spacing: 0.04em;
+  font-size: 13.5px;
 }
 
 .ac-btn {
-  height: 46px;
-  border-radius: 18px;
-  padding: 0 16px;
-  font-size: 16px;
+  height: 44px;
+  border-radius: 16px;
+  padding: 0 15px;
+  font-size: 15.5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
   white-space: nowrap;
   box-shadow: 0 4px 12px rgba(64, 52, 42, 0.14);
-  transition: transform 0.1s, filter 0.14s;
+  transition: transform 110ms var(--ease-out);
 }
 
 .ac-btn:active {
@@ -258,7 +367,7 @@ input:focus-visible {
   border: 2px solid var(--ac-border);
 }
 
-/* ==================== NOOKPHONE MOBILE HUD ==================== */
+/* ==================== UNCLUTTERED NOOKPHONE HUD ==================== */
 .ac-hud-root {
   position: fixed;
   inset: 0;
@@ -276,52 +385,43 @@ input:focus-visible {
 
 .ac-hud-top {
   position: fixed;
-  top: max(10px, env(safe-area-inset-top));
+  top: max(8px, env(safe-area-inset-top));
   left: max(10px, env(safe-area-inset-left));
   right: max(10px, env(safe-area-inset-right));
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 6px;
   z-index: 20;
   pointer-events: none;
 }
 
-.ac-top-left {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  pointer-events: auto;
-  max-width: 58%;
-}
-
+.ac-top-left,
 .ac-top-right {
   display: flex;
   align-items: center;
   gap: 5px;
   flex-wrap: nowrap;
   pointer-events: auto;
-  flex-shrink: 0;
 }
 
 .ac-village-badge {
-  height: 36px;
-  padding: 0 11px 0 9px;
-  border-radius: 16px;
+  height: 34px;
+  padding: 0 10px 0 8px;
+  border-radius: 14px;
   background: var(--ac-parchment-soft);
   border: 2px solid #ffffff;
   box-shadow: var(--ac-shadow);
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
 .ac-live-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--ac-honey);
 }
@@ -331,7 +431,7 @@ input:focus-visible {
 }
 
 .ac-code-text {
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
 }
 
 .ac-member-count {
@@ -339,36 +439,13 @@ input:focus-visible {
   align-items: center;
   gap: 2px;
   color: var(--ac-ink-soft);
-  font-size: 12.5px;
-  margin-left: 2px;
-}
-
-.ac-counter-chip {
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 13px;
-  background: rgba(255, 253, 244, 0.86);
-  border: 1.5px solid #ffffff;
-  box-shadow: 0 4px 12px rgba(64, 52, 42, 0.12);
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  color: var(--ac-ink-soft);
-  font-variant-numeric: tabular-nums;
-}
-
-.ac-dot-sep {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: #c7bba9;
+  font-size: 11.5px;
 }
 
 .ac-nook-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 14px;
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
   background: var(--ac-parchment-soft);
   border: 2px solid #ffffff;
   box-shadow: var(--ac-shadow);
@@ -376,16 +453,16 @@ input:focus-visible {
   align-items: center;
   justify-content: center;
   color: var(--ac-ink);
-  transition: transform 0.1s, background 0.14s;
+  transition: transform 110ms var(--ease-out);
 }
 
 .ac-nook-icon:active {
   transform: scale(0.92);
 }
 
-.ac-nook-icon.accent-sky {
-  background: #e4f6ff;
-  color: var(--ac-sky-deep);
+.ac-nook-icon.accent-mint {
+  background: #e2f8ee;
+  color: var(--ac-mint-deep);
 }
 
 .ac-nook-icon.is-active {
@@ -394,19 +471,26 @@ input:focus-visible {
 }
 
 /* ==================== NOOKPHONE MINIMAP ==================== */
-.ac-minimap {
+.ac-minimap-wrap {
   position: fixed;
-  top: max(56px, calc(48px + env(safe-area-inset-top)));
-  right: max(12px, env(safe-area-inset-right));
-  width: 112px;
-  height: 112px;
+  top: max(50px, calc(46px + env(safe-area-inset-top)));
+  right: max(10px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  z-index: 21;
+  pointer-events: none;
+}
+
+.ac-minimap {
+  width: 108px;
+  height: 108px;
   border-radius: 50%;
-  background: rgba(255, 253, 244, 0.9);
+  background: rgba(255, 253, 244, 0.92);
   border: 3px solid #ffffff;
   box-shadow: var(--ac-shadow);
   padding: 4px;
-  z-index: 21;
-  pointer-events: none;
 }
 
 .minimap-svg {
@@ -415,67 +499,76 @@ input:focus-visible {
   display: block;
 }
 
-/* ==================== ANIMAL CROSSING DIALOGUE TOAST ==================== */
+.ac-minimap-counts {
+  background: var(--ac-parchment-soft);
+  border: 1.5px solid #ffffff;
+  border-radius: 10px;
+  padding: 2px 8px;
+  font-size: 11px;
+  color: var(--ac-ink-soft);
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 3px 8px rgba(64, 52, 42, 0.12);
+}
+
+/* ==================== ANIMAL CROSSING DIALOGUE TOAST (SLIM & UNOBTRUSIVE) ==================== */
 .ac-dialogue-wrap {
   position: fixed;
-  top: max(86px, calc(76px + env(safe-area-inset-top)));
+  top: max(54px, calc(48px + env(safe-area-inset-top)));
   left: 50%;
   transform: translateX(-50%);
-  width: min(90vw, 370px);
+  width: min(86vw, 330px);
   z-index: 24;
   pointer-events: none;
 }
 
 .ac-dialogue-box {
   position: relative;
-  background: var(--ac-parchment);
-  border: 3px solid #ffffff;
-  border-radius: 26px;
-  padding: 15px 18px 13px;
-  box-shadow: var(--ac-shadow-lift);
-  animation: acBubbleIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  background: rgba(255, 253, 244, 0.95);
+  border: 2.5px solid #ffffff;
+  border-radius: 20px;
+  padding: 12px 15px 10px;
+  box-shadow: var(--ac-shadow);
+  animation: acBubbleIn 220ms var(--ease-out);
 }
 
 .ac-speaker-tab {
   position: absolute;
-  top: -13px;
-  left: 16px;
-  padding: 3px 12px;
-  border-radius: 12px;
+  top: -11px;
+  left: 14px;
+  padding: 2px 10px;
+  border-radius: 10px;
   color: #ffffff;
-  font-size: 12px;
-  letter-spacing: 0.02em;
-  box-shadow: 0 3px 8px rgba(64, 52, 42, 0.16);
+  font-size: 11px;
 }
 
 .ac-dialogue-title {
-  font-size: 15px;
+  font-size: 14px;
   color: var(--ac-ink);
-  line-height: 1.3;
+  line-height: 1.28;
 }
 
 .ac-dialogue-sub {
-  margin-top: 3px;
-  font-size: 12.5px;
+  margin-top: 2px;
+  font-size: 11.5px;
   color: var(--ac-ink-soft);
-  line-height: 1.35;
+  line-height: 1.3;
 }
 
 .ac-dialogue-caret {
   position: absolute;
-  right: 16px;
-  bottom: 8px;
+  right: 14px;
+  bottom: 7px;
   width: 0;
   height: 0;
-  border-left: 5px solid transparent;
-  border-right: 5px solid transparent;
-  border-top: 6px solid var(--ac-honey);
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid var(--ac-honey);
 }
 
 @keyframes acBubbleIn {
   from {
     opacity: 0;
-    transform: translateY(-8px) scale(0.95);
+    transform: translateY(-6px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -483,119 +576,87 @@ input:focus-visible {
   }
 }
 
-/* ==================== VIRTUAL JOYSTICK ==================== */
-.ac-joy-base {
+/* ==================== TOP-DOCKED SLIM COLLAPSIBLE DIY BAR (ZERO CENTER OCCLUSION!) ==================== */
+.ac-diy-top-dock {
   position: fixed;
-  width: 112px;
-  height: 112px;
-  margin-left: -56px;
-  margin-top: -56px;
-  border-radius: 50%;
-  background: rgba(255, 253, 244, 0.36);
-  border: 3px solid rgba(255, 255, 255, 0.88);
-  box-shadow: 0 8px 22px rgba(48, 66, 86, 0.18);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 15;
-  pointer-events: none;
-}
-
-.ac-joy-knob {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #ffffff, #e2f5ec);
-  border: 3px solid #ffffff;
-  box-shadow: 0 4px 12px rgba(48, 66, 86, 0.25);
-}
-
-.ac-joy-rest {
-  position: fixed;
-  left: max(20px, env(safe-area-inset-left));
-  bottom: max(22px, env(safe-area-inset-bottom));
-  width: 84px;
-  height: 84px;
-  border-radius: 50%;
-  border: 2.5px dashed rgba(255, 253, 244, 0.9);
-  background: rgba(255, 253, 244, 0.3);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  color: rgba(90, 70, 54, 0.78);
-  font-size: 12px;
-  z-index: 12;
-  pointer-events: none;
-}
-
-.ac-joy-rest-knob {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: rgba(255, 253, 244, 0.85);
-  box-shadow: 0 2px 6px rgba(64, 52, 42, 0.15);
-}
-
-/* ==================== DIY BLOCK PLACEMENT DOCK ==================== */
-.ac-diy-dock {
-  position: fixed;
+  top: max(48px, calc(44px + env(safe-area-inset-top)));
   left: 50%;
-  bottom: max(156px, calc(144px + env(safe-area-inset-bottom)));
   transform: translateX(-50%);
-  width: min(94vw, 440px);
-  background: var(--ac-parchment-soft);
-  border: 3px solid #ffffff;
-  border-radius: 22px;
-  padding: 9px 10px;
-  box-shadow: var(--ac-shadow-lift);
+  width: min(94vw, 410px);
+  background: rgba(255, 253, 244, 0.92);
+  border: 2.5px solid #ffffff;
+  border-radius: 18px;
+  padding: 6px 8px;
+  box-shadow: var(--ac-shadow);
   z-index: 22;
   pointer-events: auto;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
 }
 
-.ac-diy-top-row {
+.ac-diy-bar-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
 }
 
-.ac-ctrl-cluster {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  flex: 1;
-}
-
-.ac-ctrl-tag {
-  font-size: 11px;
+.ac-diy-status {
+  font-size: 11.5px;
   color: var(--ac-ink-soft);
   font-variant-numeric: tabular-nums;
+  padding-left: 3px;
 }
 
-.ac-ctrl-pair {
+.ac-diy-head-btns {
   display: flex;
   gap: 4px;
 }
 
-.ac-ctrl-pair button {
-  height: 32px;
-  min-width: 34px;
+.ac-mini-pill {
+  height: 26px;
   padding: 0 8px;
-  border-radius: 11px;
+  border-radius: 9px;
   background: var(--ac-sand);
   color: var(--ac-ink);
-  font-size: 13px;
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 1.5px solid var(--ac-border);
+}
+
+.ac-mini-pill.snap-on {
+  background: #e1f8ee;
+  color: var(--ac-mint-deep);
+  border-color: var(--ac-mint);
+}
+
+.ac-diy-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.ac-ctrl-pair {
+  display: flex;
+  gap: 3px;
+}
+
+.ac-ctrl-pair button {
+  height: 28px;
+  min-width: 30px;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: var(--ac-sand);
+  color: var(--ac-ink);
+  font-size: 12.5px;
   border: 1.5px solid var(--ac-border);
 }
 
 .ac-ctrl-pair.presets button {
-  min-width: 34px;
   padding: 0 7px;
   font-size: 11.5px;
 }
@@ -606,29 +667,25 @@ input:focus-visible {
   border-color: var(--ac-mint-deep);
 }
 
-.ac-ctrl-pair button:active {
-  transform: scale(0.93);
-}
-
 .ac-diy-bottom-row {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
   flex-wrap: wrap;
 }
 
 .ac-shape-chip {
-  height: 32px;
-  padding: 0 9px;
-  border-radius: 12px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 10px;
   background: var(--ac-sand);
   color: var(--ac-ink);
-  font-size: 12px;
+  font-size: 11.5px;
   border: 1.5px solid transparent;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
 }
 
 .ac-shape-chip.active {
@@ -637,70 +694,143 @@ input:focus-visible {
   border-color: var(--ac-sky);
 }
 
-.ac-shape-chip.snap-on {
-  background: #e3f9ef;
-  color: var(--ac-mint-deep);
-  border-color: var(--ac-mint);
-}
-
 .ac-shape-chip.danger {
   background: #ffece8;
   color: #c24b37;
 }
 
-/* ==================== RIGHT THUMB ACTION CLUSTER ==================== */
-.ac-right-cluster {
+/* ==================== VIRTUAL JOYSTICK ==================== */
+.ac-joy-base {
   position: fixed;
-  right: max(14px, env(safe-area-inset-right));
+  width: 106px;
+  height: 106px;
+  margin-left: -53px;
+  margin-top: -53px;
+  border-radius: 50%;
+  background: rgba(255, 253, 244, 0.34);
+  border: 3px solid rgba(255, 255, 255, 0.86);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 15;
+  pointer-events: none;
+}
+
+.ac-joy-knob {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #e2f5ec);
+  border: 3px solid #ffffff;
+  box-shadow: 0 4px 12px rgba(48, 66, 86, 0.25);
+}
+
+.ac-joy-rest {
+  position: fixed;
+  left: max(18px, env(safe-area-inset-left));
   bottom: max(18px, env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 10px;
-  z-index: 20;
-  pointer-events: auto;
-}
-
-.ac-app-row {
-  display: flex;
-  gap: 7px;
-}
-
-.ac-app-btn {
-  width: 50px;
-  height: 50px;
-  border-radius: 17px;
-  background: var(--ac-parchment-soft);
-  border: 2.5px solid #ffffff;
-  box-shadow: var(--ac-shadow);
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 253, 244, 0.88);
+  background: rgba(255, 253, 244, 0.24);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
-  font-size: 10.5px;
-  color: var(--ac-ink);
-  transition: transform 0.1s;
+  color: rgba(90, 70, 54, 0.78);
+  font-size: 11px;
+  z-index: 12;
+  pointer-events: none;
 }
 
-.ac-app-btn:active {
+.ac-joy-rest-knob {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 253, 244, 0.85);
+}
+
+/* ==================== SLIM RIGHT-EDGE RAIL & THUMB ACTIONS ==================== */
+.ac-right-rail {
+  position: fixed;
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(96px, calc(88px + env(safe-area-inset-bottom)));
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  z-index: 20;
+  pointer-events: auto;
+}
+
+.ac-rail-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  background: var(--ac-parchment-soft);
+  border: 2px solid #ffffff;
+  box-shadow: var(--ac-shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font-size: 10px;
+  color: var(--ac-ink);
+  transition: transform 110ms var(--ease-out);
+}
+
+.ac-rail-btn:active {
   transform: scale(0.92);
 }
 
+.ac-bottom-right-actions {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  z-index: 20;
+  pointer-events: auto;
+}
+
+.ac-jump-btn {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--ac-parchment-soft);
+  border: 3px solid #ffffff;
+  box-shadow: var(--ac-shadow);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: var(--ac-ink);
+  transition: transform 110ms var(--ease-out);
+}
+
+.ac-jump-btn:active {
+  transform: scale(0.9);
+  background: #e3f9ef;
+}
+
 .ac-main-action {
-  min-width: 154px;
-  min-height: 62px;
-  padding: 10px 16px;
-  border-radius: 24px;
+  min-width: 142px;
+  min-height: 58px;
+  padding: 9px 15px;
+  border-radius: 22px;
   background: var(--ac-action, var(--ac-sky));
-  border: 3.5px solid #ffffff;
+  border: 3px solid #ffffff;
   color: #ffffff;
-  box-shadow: 0 10px 26px rgba(48, 66, 86, 0.28);
+  box-shadow: 0 10px 24px rgba(48, 66, 86, 0.28);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  transition: transform 0.1s, background 0.18s;
+  gap: 9px;
+  transition: transform 110ms var(--ease-out), background 180ms;
 }
 
 .ac-main-action:active {
@@ -722,12 +852,12 @@ input:focus-visible {
 }
 
 .ac-main-label {
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1.15;
 }
 
 .ac-main-sub {
-  font-size: 11px;
+  font-size: 10.5px;
   opacity: 0.92;
   margin-top: 1px;
 }
@@ -744,7 +874,7 @@ input:focus-visible {
   pointer-events: auto;
 }
 
-/* ==================== ANIMAL CROSSING BOTTOM SHEETS ==================== */
+/* ==================== SHEETS & INVITE TICKET ==================== */
 .ac-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -766,7 +896,7 @@ input:focus-visible {
   border-radius: 28px;
   padding: 24px 16px 16px;
   box-shadow: var(--ac-shadow-lift);
-  animation: acSheetUp 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: acSheetUp 210ms var(--ease-out);
 }
 
 .ac-sheet-ribbon {
@@ -822,6 +952,67 @@ input:focus-visible {
   flex-shrink: 0;
 }
 
+.ac-ticket-card {
+  background: #ffffff;
+  border: 2.5px dashed var(--ac-mint);
+  border-radius: 20px;
+  padding: 14px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ac-ticket-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ac-ticket-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--ac-mint-deep);
+  background: #e5f9f0;
+  padding: 3px 10px;
+  border-radius: 10px;
+}
+
+.ac-ticket-code-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--ac-sand);
+  border-radius: 14px;
+  padding: 10px 12px;
+  color: var(--ac-ink);
+}
+
+.ac-ticket-token {
+  font-size: 20px;
+  letter-spacing: 0.08em;
+}
+
+.ac-ticket-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--ac-ink-soft);
+}
+
+.ac-ticket-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.ac-ticket-actions .ac-btn:first-child {
+  flex: 1;
+}
+
 .ac-shape-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -838,7 +1029,7 @@ input:focus-visible {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  transition: transform 0.1s, border-color 0.15s;
+  transition: transform 110ms var(--ease-out), border-color 140ms;
 }
 
 .ac-diy-card:active {
@@ -935,11 +1126,11 @@ input:focus-visible {
 .ac-name-tag {
   background: var(--ac-parchment-soft);
   color: var(--ac-ink);
-  padding: 2px 10px;
-  border-radius: 12px;
-  font-size: 12px;
+  padding: 2px 9px;
+  border-radius: 11px;
+  font-size: 11.5px;
   border: 1.5px solid #ffffff;
-  box-shadow: 0 2px 7px rgba(64, 52, 42, 0.16);
+  box-shadow: 0 2px 7px rgba(64, 52, 42, 0.14);
 }
 
 .ac-name-tag.is-local {
@@ -950,11 +1141,11 @@ input:focus-visible {
 .ac-speech-mini {
   background: var(--ac-parchment);
   color: var(--ac-ink);
-  padding: 5px 11px;
-  border-radius: 15px;
-  font-size: 13px;
+  padding: 4px 10px;
+  border-radius: 14px;
+  font-size: 12.5px;
   border: 2px solid var(--ac-honey);
-  box-shadow: 0 4px 10px rgba(64, 52, 42, 0.16);
+  box-shadow: 0 4px 10px rgba(64, 52, 42, 0.15);
 }
 
 .ac-speech-mini.emote {
@@ -964,12 +1155,11 @@ input:focus-visible {
 .ball-badge {
   background: var(--ac-parchment-soft);
   color: var(--ac-sky-deep);
-  padding: 3px 9px;
-  border-radius: 12px;
-  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 11px;
+  font-size: 10.5px;
   white-space: nowrap;
   border: 1.5px solid #bde3fa;
-  box-shadow: 0 3px 8px rgba(64, 52, 42, 0.12);
 }
 
 .ball-badge.coop {
@@ -996,8 +1186,8 @@ input:focus-visible {
   background: var(--ac-parchment-soft);
   color: #c26d00;
   padding: 2px 9px;
-  border-radius: 12px;
-  font-size: 11px;
+  border-radius: 11px;
+  font-size: 10.5px;
   border: 1.5px solid #ffe0a3;
 }
 
@@ -1016,42 +1206,31 @@ input:focus-visible {
     max-width: 540px;
   }
   .ac-passport-top {
-    padding: 12px 16px 10px;
+    padding: 10px 16px 8px;
   }
   .ac-title {
-    font-size: 26px;
+    font-size: 24px;
   }
   .ac-subtitle {
-    margin-top: 4px;
-    font-size: 12.5px;
+    margin-top: 3px;
+    font-size: 12px;
   }
   .ac-passport-body {
     padding: 10px 14px 12px;
-    gap: 8px;
+    gap: 7px;
   }
-  .ac-diy-dock {
-    bottom: max(12px, env(safe-area-inset-bottom));
-    width: min(50vw, 390px);
-    padding: 7px 8px;
-  }
-  .ac-right-cluster {
+  .ac-right-rail {
+    bottom: max(84px, calc(76px + env(safe-area-inset-bottom)));
     flex-direction: row;
-    align-items: flex-end;
-    gap: 8px;
   }
-  .ac-app-row {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 6px;
-  }
-  .ac-app-btn {
-    width: 46px;
-    height: 44px;
+  .ac-rail-btn {
+    width: 44px;
+    height: 42px;
   }
   .ac-main-action {
-    min-width: 136px;
-    min-height: 54px;
-    padding: 8px 14px;
+    min-width: 132px;
+    min-height: 52px;
+    padding: 8px 13px;
   }
 }
 
