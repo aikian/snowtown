@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { io, Socket } from 'socket.io-client';
+import { createRealtimeClient, RealtimeClient } from '../lib/realtimeClient';
 import {
   BlockPlacementState,
   BlockShape,
@@ -82,6 +82,7 @@ interface GameContextValue {
   snowHitFlashUntil: number;
   drawMode: boolean;
   drawColor: string;
+  drawSize: number;
   toasts: ToastMessage[];
   photoMode: boolean;
   carveModalBallId: string | null;
@@ -111,7 +112,7 @@ interface GameContextValue {
   placementRef: React.MutableRefObject<BlockPlacementState>;
   tapPlaceRef: React.MutableRefObject<{ ndcX: number; ndcY: number; seq: number } | null>;
   drawDotsRef: React.MutableRefObject<SnowDrawDot[]>;
-  drawStrokeQueueRef: React.MutableRefObject<Array<{ ndcX: number; ndcY: number }>>;
+  drawStrokeQueueRef: React.MutableRefObject<Array<{ ndcX: number; ndcY: number; isStart?: boolean; strokeId?: string }>>;
   juiceRef: React.MutableRefObject<CameraJuiceState>;
 
   joinGame: (opts: {
@@ -128,7 +129,10 @@ interface GameContextValue {
   setNearbyPlacedBlockId: (id: string | null) => void;
   setDrawMode: (v: boolean) => void;
   setDrawColor: (c: string) => void;
-  addDrawDot: (x: number, z: number, color: string, r?: number) => void;
+  setDrawSize: (s: number) => void;
+  addDrawDot: (x: number, z: number, color: string, r?: number, strokeId?: string) => void;
+  addDrawBatch: (dots: Array<{ x: number; z: number; color: string; r: number; strokeId?: string }>) => void;
+  undoSnowDrawStroke: () => void;
   clearSnowDrawing: () => void;
   setPhotoMode: (v: boolean) => void;
   setCarveModalBallId: (id: string | null) => void;
@@ -233,7 +237,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [nearbyPlacedBlockId, setNearbyPlacedBlockId] = useState<string | null>(null);
   const [snowHitFlashUntil, setSnowHitFlashUntil] = useState<number>(0);
   const [drawMode, setDrawMode] = useState<boolean>(false);
-  const [drawColor, setDrawColor] = useState<string>('#8bc2eb');
+  const [drawColor, setDrawColor] = useState<string>('#6cb8eb');
+  const [drawSize, setDrawSize] = useState<number>(0.28);
   const [players, setPlayers] = useState<Record<string, PlayerState>>({});
   const [snowballs, setSnowballs] = useState<SnowballState[]>([]);
   const [snowmen, setSnowmen] = useState<SnowmanState[]>([]);
@@ -267,8 +272,17 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     subtext: '굴릴수록 커져요',
   });
 
-  const socketRef = useRef<Socket | null>(null);
+  const socketRef = useRef<RealtimeClient | null>(null);
   const peersRef = useRef<Map<string, { pc: RTCPeerConnection; dc?: RTCDataChannel }>>(new Map());
+  const lastSentMoveRef = useRef<{
+    x: number;
+    y: number;
+    z: number;
+    rotY: number;
+    speed: number;
+    pushingSnowballId: string | null;
+    sitting: boolean;
+  } | null>(null);
   const joyRef = useRef<JoyInput>({ x: 0, y: 0, active: false });
   const cameraYawRef = useRef<number>(0);
   const cameraPitchRef = useRef<number>(0.54);
@@ -307,7 +321,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const tapPlaceRef = useRef<{ ndcX: number; ndcY: number; seq: number } | null>(null);
   const drawDotsRef = useRef<SnowDrawDot[]>([]);
-  const drawStrokeQueueRef = useRef<Array<{ ndcX: number; ndcY: number }>>([]);
+  const drawStrokeQueueRef = useRef<Array<{ ndcX: number; ndcY: number; isStart?: boolean; strokeId?: string }>>([]);
 
   const juiceRef = useRef<CameraJuiceState>({
     trauma: 0,
@@ -420,26 +434,71 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const addDrawDot = useCallback(
-    (x: number, z: number, color: string, r = 0.24) => {
+    (x: number, z: number, color: string, r = 0.28, strokeId?: string) => {
       const arr = drawDotsRef.current;
       const last = arr[arr.length - 1];
-      if (last && (last.x - x) ** 2 + (last.z - z) ** 2 < 0.028) return;
+      if (last && last.strokeId === strokeId && (last.x - x) ** 2 + (last.z - z) ** 2 < (r * 0.28) ** 2) return;
       const dot: SnowDrawDot = {
         id: uid('dr'),
-        x,
-        z,
+        strokeId,
+        x: Math.round(x * 100) / 100,
+        z: Math.round(z * 100) / 100,
         color,
         r,
         createdAt: Date.now(),
       };
       arr.push(dot);
-      if (arr.length > 600) arr.shift();
+      if (arr.length > 1800) arr.shift();
       if (isOnline && socketRef.current?.connected) {
         socketRef.current.emit('snowdraw:dot', dot);
       }
     },
     [isOnline]
   );
+
+  const addDrawBatch = useCallback(
+    (dots: Array<{ x: number; z: number; color: string; r: number; strokeId?: string }>) => {
+      if (dots.length === 0) return;
+      const arr = drawDotsRef.current;
+      const now = Date.now();
+      const created: SnowDrawDot[] = [];
+      for (const item of dots) {
+        const dot: SnowDrawDot = {
+          id: uid('dr'),
+          strokeId: item.strokeId,
+          x: Math.round(item.x * 100) / 100,
+          z: Math.round(item.z * 100) / 100,
+          color: item.color,
+          r: item.r,
+          createdAt: now,
+        };
+        arr.push(dot);
+        created.push(dot);
+      }
+      if (arr.length > 1800) {
+        arr.splice(0, arr.length - 1800);
+      }
+      if (isOnline && socketRef.current?.connected) {
+        socketRef.current.emit('snowdraw:batch', created);
+      }
+    },
+    [isOnline]
+  );
+
+  const undoSnowDrawStroke = useCallback(() => {
+    const arr = drawDotsRef.current;
+    if (arr.length === 0) return;
+    const lastStrokeId = arr[arr.length - 1].strokeId;
+    sound.playUiTick(520);
+    if (lastStrokeId) {
+      drawDotsRef.current = arr.filter((d) => d.strokeId !== lastStrokeId);
+      if (isOnline && socketRef.current?.connected) {
+        socketRef.current.emit('snowdraw:undo', { strokeId: lastStrokeId });
+      }
+    } else {
+      drawDotsRef.current = arr.slice(0, -1);
+    }
+  }, [isOnline]);
 
   const clearSnowDrawing = useCallback(() => {
     drawDotsRef.current = [];
@@ -472,7 +531,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Direct LAN WebRTC P2P DataChannel setup for Same Wi-Fi / Hotspot mode!
   const setupWebRtcPeer = useCallback(
-    (remoteId: string, initiator: boolean, socket: Socket) => {
+    (remoteId: string, initiator: boolean, socket: RealtimeClient) => {
       if (typeof RTCPeerConnection === 'undefined') return;
       if (peersRef.current.has(remoteId)) return;
       try {
@@ -699,24 +758,26 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setMode(chosenMode);
       setConnecting(true);
 
-      // Polling first -> smooth WebSocket upgrade (100% reliable behind Cloudflare + Traefik!)
-      const socketPath = window.location.pathname.startsWith('/snowtown')
-        ? '/snowtown/socket.io'
-        : '/socket.io';
-
-      const socket = io({
-        path: socketPath,
-        transports: ['polling', 'websocket'],
-        reconnection: true,
-        reconnectionAttempts: Infinity,
-        reconnectionDelay: 1200,
-        reconnectionDelayMax: 5000,
-        timeout: 12000,
-      });
-      socketRef.current = socket;
+      // Native WebSocket directly to Cloudflare Workers + Durable Objects (0ms Hibernation wakeup!)
+      const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsBase = window.location.pathname.startsWith('/snowtown')
+        ? `${wsProto}//${window.location.host}/snowtown/ws`
+        : `${wsProto}//${window.location.host}/ws`;
 
       let hasJoinedSession = false;
       let joinedRoomCode = '';
+
+      const socket = createRealtimeClient((isReconn) => {
+        const qp = new URLSearchParams();
+        qp.set('mode', chosenMode === 'local' ? 'local' : 'server');
+        if (reqInvite?.trim()) qp.set('invite', reqInvite.trim().toUpperCase());
+        if (isReconn && joinedRoomCode) {
+          qp.set('reconnect', '1');
+          qp.set('room', joinedRoomCode);
+        }
+        return `${wsBase}?${qp.toString()}`;
+      });
+      socketRef.current = socket;
 
       socket.on('connect_error', () => {
         if (!hasJoinedSession) {
@@ -1003,7 +1064,20 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       socket.on('snowdraw:dot', (dot: SnowDrawDot) => {
         drawDotsRef.current.push(dot);
-        if (drawDotsRef.current.length > 600) drawDotsRef.current.shift();
+        if (drawDotsRef.current.length > 1800) drawDotsRef.current.shift();
+      });
+
+      socket.on('snowdraw:batch', (dots: SnowDrawDot[]) => {
+        if (!Array.isArray(dots) || dots.length === 0) return;
+        drawDotsRef.current.push(...dots);
+        if (drawDotsRef.current.length > 1800) {
+          drawDotsRef.current.splice(0, drawDotsRef.current.length - 1800);
+        }
+      });
+
+      socket.on('snowdraw:undo', ({ strokeId }: { strokeId: string }) => {
+        if (!strokeId) return;
+        drawDotsRef.current = drawDotsRef.current.filter((d) => d.strokeId !== strokeId);
       });
 
       socket.on('snowdraw:clear', () => {
@@ -1142,20 +1216,43 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (isOnline && socketRef.current?.connected) {
         const now = performance.now();
-        if (now - lastNetMoveRef.current > 50) {
-          lastNetMoveRef.current = now;
-          const payload = { x, y, z, rotY, speed, pushingSnowballId, sitting: me.sitting };
+        // Free-tier quota optimization: ~10.5 Hz throttle AND skip sending when stationary! (saves ~80% WS messages)
+        if (now - lastNetMoveRef.current > 95) {
+          const prev = lastSentMoveRef.current;
+          const moved =
+            !prev ||
+            Math.abs(prev.x - x) > 0.02 ||
+            Math.abs(prev.y - y) > 0.02 ||
+            Math.abs(prev.z - z) > 0.02 ||
+            Math.abs(prev.rotY - rotY) > 0.035 ||
+            Math.abs(prev.speed - speed) > 0.25 ||
+            prev.pushingSnowballId !== pushingSnowballId ||
+            prev.sitting !== Boolean(me.sitting);
 
-          // If local P2P DataChannels are open, broadcast ultra-low-latency direct over Wi-Fi/Hotspot!
-          if (mode === 'local' && peersRef.current.size > 0) {
-            const packet = JSON.stringify({ type: 'move', data: payload });
-            for (const entry of peersRef.current.values()) {
-              if (entry.dc && entry.dc.readyState === 'open') {
-                entry.dc.send(packet);
+          if (moved) {
+            lastNetMoveRef.current = now;
+            const payload = {
+              x: Math.round(x * 100) / 100,
+              y: Math.round(y * 100) / 100,
+              z: Math.round(z * 100) / 100,
+              rotY: Math.round(rotY * 100) / 100,
+              speed: Math.round(speed * 100) / 100,
+              pushingSnowballId,
+              sitting: Boolean(me.sitting),
+            };
+            lastSentMoveRef.current = payload;
+
+            // If local P2P DataChannels are open, broadcast ultra-low-latency direct over Wi-Fi/Hotspot!
+            if (mode === 'local' && peersRef.current.size > 0) {
+              const packet = JSON.stringify({ type: 'move', data: payload });
+              for (const entry of peersRef.current.values()) {
+                if (entry.dc && entry.dc.readyState === 'open') {
+                  entry.dc.send(packet);
+                }
               }
             }
+            socketRef.current.emit('player:move', payload);
           }
-          socketRef.current.emit('player:move', payload);
         }
       }
     },
@@ -1917,6 +2014,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         snowHitFlashUntil,
         drawMode,
         drawColor,
+        drawSize,
         toasts,
         photoMode,
         carveModalBallId,
@@ -1948,7 +2046,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setNearbyPlacedBlockId,
         setDrawMode,
         setDrawColor,
+        setDrawSize,
         addDrawDot,
+        addDrawBatch,
+        undoSnowDrawStroke,
         clearSnowDrawing,
         setPhotoMode,
         setCarveModalBallId,

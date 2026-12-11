@@ -6,12 +6,17 @@ import { useGame } from '../../store/useGameStore';
 import {
   CAMPFIRE_POS,
   FENCES,
+  FESTIVAL_TREE_POS,
   FROZEN_POND,
   HIGHWAY_BILLBOARDS,
   HighwayBillboardSpec,
   ISLAND_RADIUS,
   LAMP_POSTS,
   ROCKS,
+  SKY_AD_BALLOONS,
+  SKY_AD_BLIMP,
+  SkyAdBalloonSpec,
+  SkyAdBlimpSpec,
   SMALL_POND,
   SNOW_DRIFTS,
   SNOW_LANTERNS,
@@ -20,6 +25,11 @@ import {
   WINTER_BUSHES,
 } from '../../utils/worldData';
 import { getProceduralTextures } from '../../utils/proceduralTextures';
+import {
+  renderBalloonBannerCanvas,
+  renderHighwayAdCanvas,
+  renderSkyBlimpBannerCanvas,
+} from '../../utils/festivalAdArt';
 
 interface WinterWorldProps {
   timeOfDay: TimeOfDay;
@@ -320,26 +330,26 @@ const GradientSkyDome: React.FC<{
 
   useEffect(() => () => skyTex.dispose(), [skyTex]);
 
-  // Project celestial sun/moon onto sky dome radius
+  // Project celestial sun/moon onto expanded sky dome radius
   const orbPos = useMemo(() => {
-    const v = new THREE.Vector3(...sunPos).normalize().multiplyScalar(118);
-    return [v.x, Math.max(18, v.y), v.z] as [number, number, number];
+    const v = new THREE.Vector3(...sunPos).normalize().multiplyScalar(185);
+    return [v.x, Math.max(24, v.y), v.z] as [number, number, number];
   }, [sunPos]);
 
   return (
     <group>
       <mesh frustumCulled={false}>
-        <sphereGeometry args={[142, 32, 24]} />
+        <sphereGeometry args={[218, 32, 24]} />
         <meshBasicMaterial map={skyTex} side={THREE.BackSide} fog={false} depthWrite={false} />
       </mesh>
       {/* Glowing Sun / Moon orb visible when pitching camera up toward the sky */}
       <group position={orbPos}>
         <mesh>
-          <sphereGeometry args={[4.4, 20, 16]} />
+          <sphereGeometry args={[6.2, 20, 16]} />
           <meshBasicMaterial color={celestialColor} fog={false} />
         </mesh>
         <mesh>
-          <sphereGeometry args={[8.2, 16, 12]} />
+          <sphereGeometry args={[11.6, 16, 12]} />
           <meshBasicMaterial
             color={celestialColor}
             transparent
@@ -370,7 +380,7 @@ const StarField: React.FC<{ opacity: number }> = ({ opacity }) => {
       for (let i = 0; i < spec.count; i++) {
         const theta = Math.random() * Math.PI * 2;
         const elev = 0.14 + Math.random() * (Math.PI * 0.46); // Confined cleanly above horizon
-        const r = 128;
+        const r = 195;
         positions[i * 3] = Math.cos(elev) * Math.cos(theta) * r;
         positions[i * 3 + 1] = Math.sin(elev) * r;
         positions[i * 3 + 2] = Math.cos(elev) * Math.sin(theta) * r;
@@ -431,9 +441,9 @@ const AuroraRibbons: React.FC<{ opacity: number }> = ({ opacity }) => {
   if (opacity <= 0.03) return null;
 
   return (
-    <group position={[0, 38, -68]} rotation={[0.16, 0.08, 0.04]}>
+    <group position={[0, 56, -112]} rotation={[0.16, 0.08, 0.04]}>
       <mesh frustumCulled={false}>
-        <planeGeometry args={[140, 26, 48, 8]} />
+        <planeGeometry args={[210, 36, 48, 8]} />
         <shaderMaterial
           ref={matRef}
           uniforms={uniforms}
@@ -923,48 +933,8 @@ const HighwayBillboard: React.FC<{
       return;
     }
 
-    // STANDARD HIGHWAY AD BANNER
-    ctx.save();
-    ctx.fillStyle = '#ffffff';
-    ctx.globalAlpha = 0.08;
-    ctx.beginPath();
-    ctx.moveTo(640, 0);
-    ctx.lineTo(820, 0);
-    ctx.lineTo(590, 512);
-    ctx.lineTo(410, 512);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-
-    ctx.font = 'bold 28px "Jua", "Noto Sans KR", sans-serif';
-    const badgeW = Math.max(220, ctx.measureText(spec.badge).width + 54);
-    ctx.fillStyle = spec.accent;
-    ctx.beginPath();
-    ctx.roundRect(56, 52, badgeW, 54, 27);
-    ctx.fill();
-    ctx.fillStyle = '#142033';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(spec.badge, 83, 80);
-
-    ctx.fillStyle = spec.textColor;
-    ctx.font = 'bold 84px "Jua", "Noto Sans KR", sans-serif';
-    ctx.fillText(spec.headline, 56, 204);
-
-    ctx.fillStyle = 'rgba(255,255,255,0.9)';
-    ctx.font = '600 36px "Jua", "Noto Sans KR", sans-serif';
-    ctx.fillText(spec.subline, 56, 294);
-
-    ctx.font = 'bold 34px "Jua", "Noto Sans KR", sans-serif';
-    const ctaW = Math.max(300, ctx.measureText(spec.cta).width + 64);
-    ctx.fillStyle = 'rgba(255,255,255,0.16)';
-    ctx.beginPath();
-    ctx.roundRect(56, 368, ctaW, 74, 20);
-    ctx.fill();
-    ctx.strokeStyle = spec.accent;
-    ctx.lineWidth = 4;
-    ctx.stroke();
-    ctx.fillStyle = spec.accent;
-    ctx.fillText(spec.cta, 88, 406);
+    // DYNAMIC ILLUSTRATED HIGHWAY GAME-ACTIVITY AD BANNER (with actual SnowTown characters & scenes!)
+    renderHighwayAdCanvas(ctx, spec);
 
     adTexture.needsUpdate = true;
 
@@ -1078,24 +1048,455 @@ const HighwayBillboard: React.FC<{
   );
 };
 
-// Layered 12-Peak Stylized Alpine Horizon surrounding the 360° perimeter for scenic low-pitch views!
+// Tethered Giant Sky Festival Air Balloon with double-sided illuminated vertical ad banner!
+const TetheredSkyAdBalloon: React.FC<{ spec: SkyAdBalloonSpec; lampGlow: number }> = ({
+  spec,
+  lampGlow,
+}) => {
+  const floatRef = useRef<THREE.Group>(null);
+  const phase = useMemo(() => (spec.x * 0.17 + spec.z * 0.23) % (Math.PI * 2), [spec.x, spec.z]);
+
+  const bannerTex = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 768;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }, []);
+
+  const balloonTex = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d')!;
+    const stripes = 12;
+    const sw = 512 / stripes;
+    for (let i = 0; i < stripes; i++) {
+      ctx.fillStyle = i % 2 === 0 ? spec.mainColor : spec.stripeColor;
+      ctx.fillRect(i * sw, 0, sw + 1, 256);
+    }
+    // Decorative gold equator band
+    ctx.fillStyle = spec.accentColor;
+    ctx.fillRect(0, 114, 512, 28);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.needsUpdate = true;
+    return tex;
+  }, [spec.accentColor, spec.mainColor, spec.stripeColor]);
+
+  useEffect(() => {
+    const canvas = bannerTex.image as HTMLCanvasElement;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    renderBalloonBannerCanvas(ctx, spec);
+    bannerTex.needsUpdate = true;
+
+    if (spec.imageUrl) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        ctx.drawImage(img, 0, 0, 512, 768);
+        bannerTex.needsUpdate = true;
+      };
+      img.src = spec.imageUrl;
+    }
+  }, [bannerTex, spec]);
+
+  useEffect(() => () => {
+    bannerTex.dispose();
+    balloonTex.dispose();
+  }, [balloonTex, bannerTex]);
+
+  useFrame(({ clock }) => {
+    if (!floatRef.current) return;
+    const t = clock.elapsedTime;
+    floatRef.current.position.y = spec.altitude + Math.sin(t * 0.72 + phase) * 0.85;
+    floatRef.current.position.x = Math.sin(t * 0.42 + phase) * 0.55;
+    floatRef.current.position.z = Math.cos(t * 0.36 + phase) * 0.45;
+    floatRef.current.rotation.y = Math.atan2(-spec.x, -spec.z) + Math.sin(t * 0.35 + phase) * 0.22;
+    floatRef.current.rotation.z = Math.sin(t * 0.55 + phase) * 0.045;
+  });
+
+  const bannerH = 7.4;
+  const bannerW = 4.9;
+  const emissiveStrength = 0.26 + lampGlow * 0.65;
+
+  return (
+    <group position={[spec.x, 0, spec.z]}>
+      {/* Snow-dusted ground mooring anchor pedestal */}
+      <mesh position={[0, 0.35, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.62, 0.85, 0.7, 12]} />
+        <meshStandardMaterial color="#6e7c91" roughness={0.78} />
+      </mesh>
+      <mesh position={[0, 0.74, 0]}>
+        <cylinderGeometry args={[0.68, 0.7, 0.14, 12]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.86} />
+      </mesh>
+      {/* Taut vertical mooring tether cable up to the balloon */}
+      <mesh position={[0, spec.altitude * 0.5, 0]}>
+        <cylinderGeometry args={[0.045, 0.045, spec.altitude, 6]} />
+        <meshBasicMaterial color="#d8e6f5" transparent opacity={0.72} />
+      </mesh>
+
+      {/* Swaying Floating Air Balloon + Hanging Vertical Ad Banner */}
+      <group ref={floatRef} position={[0, spec.altitude, 0]}>
+        {/* Giant striped hot-air/festival balloon envelope */}
+        <mesh scale={[1, 1.12, 1]}>
+          <sphereGeometry args={[spec.radius, 22, 16]} />
+          <meshStandardMaterial
+            map={balloonTex}
+            emissive={spec.mainColor}
+            emissiveIntensity={0.12 + lampGlow * 0.35}
+            roughness={0.42}
+          />
+        </mesh>
+        {/* Lower tapered collar + glowing burner ring */}
+        <mesh position={[0, -spec.radius * 1.08, 0]}>
+          <cylinderGeometry args={[spec.radius * 0.38, spec.radius * 0.22, 1.1, 14]} />
+          <meshStandardMaterial color="#f2f6fb" roughness={0.65} />
+        </mesh>
+        <mesh position={[0, -spec.radius * 1.28, 0]}>
+          <sphereGeometry args={[0.45, 10, 8]} />
+          <meshBasicMaterial color="#ffcf6b" />
+        </mesh>
+        {/* Cozy wicker basket */}
+        <mesh position={[0, -spec.radius * 1.56, 0]}>
+          <boxGeometry args={[1.45, 1.05, 1.45]} />
+          <meshStandardMaterial color="#8f603e" roughness={0.9} />
+        </mesh>
+
+        {/* Double-Sided Hanging Vertical Festival Ad Banner */}
+        <group position={[0, -spec.radius * 1.65 - bannerH * 0.56, 0]}>
+          {/* Top & bottom aluminum spreader bars */}
+          <mesh position={[0, bannerH * 0.5 + 0.1, 0]}>
+            <boxGeometry args={[bannerW + 0.35, 0.22, 0.22]} />
+            <meshStandardMaterial color="#3c4657" metalness={0.5} roughness={0.5} />
+          </mesh>
+          <mesh position={[0, -bannerH * 0.5 - 0.1, 0]}>
+            <boxGeometry args={[bannerW + 0.35, 0.22, 0.22]} />
+            <meshStandardMaterial color="#3c4657" metalness={0.5} roughness={0.5} />
+          </mesh>
+          {/* Front banner face */}
+          <mesh position={[0, 0, 0.06]}>
+            <planeGeometry args={[bannerW, bannerH]} />
+            <meshStandardMaterial
+              map={bannerTex}
+              emissiveMap={bannerTex}
+              emissive="#ffffff"
+              emissiveIntensity={emissiveStrength}
+              roughness={0.35}
+            />
+          </mesh>
+          {/* Back banner face (readable from 360° across the park!) */}
+          <mesh position={[0, 0, -0.06]} rotation={[0, Math.PI, 0]}>
+            <planeGeometry args={[bannerW, bannerH]} />
+            <meshStandardMaterial
+              map={bannerTex}
+              emissiveMap={bannerTex}
+              emissive="#ffffff"
+              emissiveIntensity={emissiveStrength}
+              roughness={0.35}
+            />
+          </mesh>
+        </group>
+      </group>
+    </group>
+  );
+};
+
+// Slow-Cruising Giant Festival Sky Blimp with twin glowing LED side advertising panels!
+const CruisingSkyAdBlimp: React.FC<{ spec: SkyAdBlimpSpec; lampGlow: number }> = ({
+  spec,
+  lampGlow,
+}) => {
+  const blimpRef = useRef<THREE.Group>(null);
+  const propLRef = useRef<THREE.Mesh>(null);
+  const propRRef = useRef<THREE.Mesh>(null);
+
+  const sideTex = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 256;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }, []);
+
+  useEffect(() => {
+    const canvas = sideTex.image as HTMLCanvasElement;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    renderSkyBlimpBannerCanvas(ctx, spec);
+    sideTex.needsUpdate = true;
+
+    if (spec.imageUrl) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        ctx.drawImage(img, 0, 0, 1024, 256);
+        sideTex.needsUpdate = true;
+      };
+      img.src = spec.imageUrl;
+    }
+  }, [sideTex, spec]);
+
+  useEffect(() => () => sideTex.dispose(), [sideTex]);
+
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    if (blimpRef.current) {
+      const a = t * spec.speed;
+      const x = Math.cos(a) * spec.orbitRadius;
+      const z = Math.sin(a) * spec.orbitRadius;
+      const y = spec.altitude + Math.sin(t * 0.45) * 1.4;
+      blimpRef.current.position.set(x, y, z);
+      // Point nose smoothly along the circular flight path tangent!
+      const dx = -Math.sin(a);
+      const dz = Math.cos(a);
+      blimpRef.current.rotation.y = Math.atan2(dx, dz);
+      blimpRef.current.rotation.z = 0.08 + Math.sin(t * 0.5) * 0.03;
+    }
+    if (propLRef.current) propLRef.current.rotation.z = t * 18;
+    if (propRRef.current) propRRef.current.rotation.z = -t * 18;
+  });
+
+  const screenGlow = 0.4 + lampGlow * 0.7;
+
+  return (
+    <group ref={blimpRef} position={[spec.orbitRadius, spec.altitude, 0]}>
+      {/* Sleek airship hull aligned along +Z */}
+      <mesh scale={[1.0, 1.0, 2.35]}>
+        <sphereGeometry args={[4.4, 24, 18]} />
+        <meshStandardMaterial color="#f2f7fd" roughness={0.35} metalness={0.1} />
+      </mesh>
+      {/* Nose cone accent cap */}
+      <mesh position={[0, 0, 9.8]} rotation={[Math.PI / 2, 0, 0]}>
+        <coneGeometry args={[1.65, 2.0, 16]} />
+        <meshStandardMaterial color="#ff6b6b" roughness={0.4} />
+      </mesh>
+      {/* 4 Rear stabilizer tail fins */}
+      <mesh position={[0, 3.6, -7.8]}>
+        <boxGeometry args={[0.25, 3.4, 4.2]} />
+        <meshStandardMaterial color="#2586c8" roughness={0.5} />
+      </mesh>
+      <mesh position={[0, -3.4, -7.8]}>
+        <boxGeometry args={[0.25, 3.0, 4.0]} />
+        <meshStandardMaterial color="#2586c8" roughness={0.5} />
+      </mesh>
+      <mesh position={[3.5, 0, -7.8]}>
+        <boxGeometry args={[3.4, 0.25, 4.0]} />
+        <meshStandardMaterial color="#ff6b6b" roughness={0.5} />
+      </mesh>
+      <mesh position={[-3.5, 0, -7.8]}>
+        <boxGeometry args={[3.4, 0.25, 4.0]} />
+        <meshStandardMaterial color="#ff6b6b" roughness={0.5} />
+      </mesh>
+
+      {/* Passenger gondola cabin underneath */}
+      <mesh position={[0, -4.7, 0.6]}>
+        <boxGeometry args={[2.2, 1.5, 5.2]} />
+        <meshStandardMaterial color="#2c3e58" roughness={0.45} metalness={0.3} />
+      </mesh>
+      <mesh position={[0, -4.65, 1.2]}>
+        <boxGeometry args={[2.28, 0.65, 3.6]} />
+        <meshStandardMaterial
+          color="#ffeaa7"
+          emissive="#ffca57"
+          emissiveIntensity={0.45 + lampGlow * 1.4}
+        />
+      </mesh>
+
+      {/* Twin spinning propeller blades */}
+      <mesh ref={propLRef} position={[-1.9, -4.6, -1.6]}>
+        <boxGeometry args={[0.14, 1.8, 0.14]} />
+        <meshStandardMaterial color="#ffd866" />
+      </mesh>
+      <mesh ref={propRRef} position={[1.9, -4.6, -1.6]}>
+        <boxGeometry args={[0.14, 1.8, 0.14]} />
+        <meshStandardMaterial color="#ffd866" />
+      </mesh>
+
+      {/* Twin Giant Illuminated Side LED Ad Screens (Left & Right flanks) */}
+      <mesh position={[4.55, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[12.8, 3.2]} />
+        <meshStandardMaterial
+          map={sideTex}
+          emissiveMap={sideTex}
+          emissive="#ffffff"
+          emissiveIntensity={screenGlow}
+          roughness={0.28}
+        />
+      </mesh>
+      <mesh position={[-4.55, 0, 0]} rotation={[0, -Math.PI / 2, 0]}>
+        <planeGeometry args={[12.8, 3.2]} />
+        <meshStandardMaterial
+          map={sideTex}
+          emissiveMap={sideTex}
+          emissive="#ffffff"
+          emissiveIntensity={screenGlow}
+          roughness={0.28}
+        />
+      </mesh>
+    </group>
+  );
+};
+
+// Sparkling Giant Winter Festival Christmas Tree with glowing fairy ornaments & golden star topper!
+const GiantFestivalTree: React.FC<{ lampGlow: number }> = ({ lampGlow }) => {
+  const starRef = useRef<THREE.Mesh>(null);
+  const ornaments = useMemo(() => {
+    const colors = ['#ff5e78', '#ffd859', '#5ce1e6', '#ffffff', '#ff9f43'];
+    const items: Array<{ x: number; y: number; z: number; color: string }> = [];
+    for (let i = 0; i < 28; i++) {
+      const t = i / 28;
+      const y = 1.9 + t * 6.4;
+      const r = (1 - t * 0.82) * 2.55;
+      const a = i * 2.25;
+      items.push({
+        x: Math.cos(a) * r,
+        y,
+        z: Math.sin(a) * r,
+        color: colors[i % colors.length],
+      });
+    }
+    return items;
+  }, []);
+
+  useFrame(({ clock }) => {
+    if (starRef.current) {
+      starRef.current.rotation.y = clock.elapsedTime * 1.1;
+    }
+  });
+
+  return (
+    <group position={[FESTIVAL_TREE_POS.x, 0, FESTIVAL_TREE_POS.z]}>
+      {/* Snow ring & stone planter base */}
+      <mesh position={[0, 0.32, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[1.65, 1.85, 0.64, 16]} />
+        <meshStandardMaterial color="#8f6749" roughness={0.88} />
+      </mesh>
+      <mesh position={[0, 1.1, 0]} castShadow>
+        <cylinderGeometry args={[0.45, 0.62, 1.5, 10]} />
+        <meshStandardMaterial color="#6e4830" roughness={0.94} />
+      </mesh>
+      {/* 5 Lush snowy evergreen tiers */}
+      {[
+        { y: 2.3, r: 2.9, h: 2.4, c: '#23664e' },
+        { y: 3.7, r: 2.45, h: 2.2, c: '#2b775b' },
+        { y: 5.0, r: 1.95, h: 2.0, c: '#338868' },
+        { y: 6.2, r: 1.45, h: 1.8, c: '#3d9976' },
+        { y: 7.3, r: 0.95, h: 1.6, c: '#48ab85' },
+      ].map((tier, idx) => (
+        <React.Fragment key={idx}>
+          <mesh position={[0, tier.y, 0]} castShadow receiveShadow>
+            <coneGeometry args={[tier.r, tier.h, 12]} />
+            <meshStandardMaterial color={tier.c} roughness={0.84} />
+          </mesh>
+          <mesh position={[0, tier.y + 0.34, 0]}>
+            <coneGeometry args={[tier.r * 0.82, tier.h * 0.48, 12]} />
+            <meshStandardMaterial color="#f8fcff" roughness={0.8} />
+          </mesh>
+        </React.Fragment>
+      ))}
+      {/* Glowing colorful ornaments */}
+      {ornaments.map((o, idx) => (
+        <mesh key={idx} position={[o.x, o.y, o.z]}>
+          <sphereGeometry args={[0.14, 8, 8]} />
+          <meshStandardMaterial
+            color={o.color}
+            emissive={o.color}
+            emissiveIntensity={0.45 + lampGlow * 1.8}
+            roughness={0.25}
+          />
+        </mesh>
+      ))}
+      {/* Rotating Golden Star Topper */}
+      <mesh ref={starRef} position={[0, 8.65, 0]}>
+        <octahedronGeometry args={[0.56, 0]} />
+        <meshStandardMaterial
+          color="#ffe36e"
+          emissive="#ffba33"
+          emissiveIntensity={0.8 + lampGlow * 2.2}
+          roughness={0.2}
+        />
+      </mesh>
+      <pointLight
+        position={[0, 5.2, 0]}
+        color="#ffd478"
+        intensity={1.2 + lampGlow * 3.2}
+        distance={22}
+        decay={2}
+      />
+    </group>
+  );
+};
+
+// Cozy Warm Festival String Lights connecting the 4 central campfire plaza lamp posts!
+const CampfireGarlandLights: React.FC<{ lampGlow: number }> = ({ lampGlow }) => {
+  const bulbs = useMemo(() => {
+    const corners: Array<[number, number]> = [
+      [-4.8, 4.8],
+      [4.8, 4.8],
+      [4.8, -4.8],
+      [-4.8, -4.8],
+    ];
+    const pts: Array<{ x: number; y: number; z: number; color: string }> = [];
+    const palette = ['#ffe28a', '#ff9aa2', '#9be7ff', '#a8f0c6'];
+    for (let e = 0; e < 4; e++) {
+      const [x1, z1] = corners[e];
+      const [x2, z2] = corners[(e + 1) % 4];
+      for (let i = 1; i <= 7; i++) {
+        const t = i / 8;
+        const sag = Math.sin(t * Math.PI) * 0.55;
+        pts.push({
+          x: x1 + (x2 - x1) * t,
+          y: 2.95 - sag,
+          z: z1 + (z2 - z1) * t,
+          color: palette[(e * 7 + i) % palette.length],
+        });
+      }
+    }
+    return pts;
+  }, []);
+
+  return (
+    <group>
+      {bulbs.map((b, i) => (
+        <mesh key={i} position={[b.x, b.y, b.z]}>
+          <sphereGeometry args={[0.1, 7, 7]} />
+          <meshStandardMaterial
+            color={b.color}
+            emissive={b.color}
+            emissiveIntensity={0.4 + lampGlow * 2.1}
+          />
+        </mesh>
+      ))}
+    </group>
+  );
+};
+
+// Layered 12-Peak Stylized Alpine Horizon surrounding the expanded 78m perimeter!
 const DistantMountains: React.FC<{ hillColor: string; peakColor: string }> = ({
   hillColor,
   peakColor,
 }) => {
   const peaks = useMemo(
     () => [
-      { x: -72, z: -56, r: 28, h: 30 },
-      { x: -34, z: -82, r: 34, h: 38 },
-      { x: 10, z: -86, r: 32, h: 34 },
-      { x: 52, z: -68, r: 30, h: 32 },
-      { x: 80, z: -26, r: 28, h: 28 },
-      { x: 78, z: 24, r: 30, h: 27 },
-      { x: 52, z: 68, r: 29, h: 29 },
-      { x: 6, z: 84, r: 34, h: 33 },
-      { x: -42, z: 76, r: 30, h: 31 },
-      { x: -76, z: 42, r: 29, h: 28 },
-      { x: -84, z: -6, r: 32, h: 32 },
+      { x: -112, z: -88, r: 42, h: 46 },
+      { x: -52, z: -126, r: 50, h: 56 },
+      { x: 16, z: -132, r: 48, h: 52 },
+      { x: 82, z: -104, r: 44, h: 48 },
+      { x: 124, z: -40, r: 42, h: 44 },
+      { x: 120, z: 38, r: 44, h: 42 },
+      { x: 80, z: 104, r: 44, h: 44 },
+      { x: 10, z: 130, r: 50, h: 50 },
+      { x: -64, z: 118, r: 46, h: 46 },
+      { x: -118, z: 64, r: 44, h: 44 },
+      { x: -130, z: -10, r: 48, h: 48 },
     ],
     []
   );
@@ -1140,7 +1541,7 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
   return (
     <group>
       <color attach="background" args={[solar.fog]} />
-      <fog attach="fog" args={[solar.fog, 62, 168]} />
+      <fog attach="fog" args={[solar.fog, 84, 235]} />
 
       {/* 6-Stop Real-Time Gradient Sky Dome + Sun/Moon + Stars + Aurora */}
       <GradientSkyDome
@@ -1161,20 +1562,20 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
         shadow-camera-near={4}
-        shadow-camera-far={130}
-        shadow-camera-left={-44}
-        shadow-camera-right={44}
-        shadow-camera-top={44}
-        shadow-camera-bottom={-44}
+        shadow-camera-far={180}
+        shadow-camera-left={-64}
+        shadow-camera-right={64}
+        shadow-camera-top={64}
+        shadow-camera-bottom={-64}
         shadow-normalBias={0.055}
         shadow-bias={-0.0004}
         shadow-radius={3.0}
       />
       <directionalLight position={rimPos} intensity={solar.rimIntensity} color={solar.rimColor} />
 
-      {/* Main Huge Sparkling Snow Island */}
+      {/* Main Huge Sparkling Snow Island (radius 78m — 2.4x playable area!) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-        <circleGeometry args={[ISLAND_RADIUS + 6, 72]} />
+        <circleGeometry args={[ISLAND_RADIUS + 8, 84]} />
         <meshStandardMaterial
           map={textures.snowAlbedo}
           bumpMap={textures.snowBump}
@@ -1186,7 +1587,7 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
 
       {/* Outer winter plain & 360-degree snowy alpine peaks */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.1, 0]}>
-        <ringGeometry args={[ISLAND_RADIUS + 4, 138, 64]} />
+        <ringGeometry args={[ISLAND_RADIUS + 6, 210, 64]} />
         <meshStandardMaterial color={solar.hillColor} roughness={0.98} />
       </mesh>
       <DistantMountains hillColor={solar.hillColor} peakColor={solar.peakColor} />
@@ -1244,10 +1645,20 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
         </group>
       ))}
 
-      {/* 1 Live Snowman TOP 5 LED Scoreboard + 3 Giant Highway-Style LED Ad Billboards */}
+      {/* 1 Live Snowman TOP 5 LED Scoreboard + 3 Giant Dynamic Activity Billboards */}
       {HIGHWAY_BILLBOARDS.map((bb) => (
         <HighwayBillboard key={bb.id} spec={bb} lampGlow={solar.lampGlow} snowmen={snowmen} />
       ))}
+
+      {/* 4 Giant Tethered Sky Festival Air Balloons + 1 Cruising Sky Ad Blimp! */}
+      {SKY_AD_BALLOONS.map((balloon) => (
+        <TetheredSkyAdBalloon key={balloon.id} spec={balloon} lampGlow={solar.lampGlow} />
+      ))}
+      <CruisingSkyAdBlimp spec={SKY_AD_BLIMP} lampGlow={solar.lampGlow} />
+
+      {/* Giant Sparkling Winter Festival Christmas Tree + Campfire Plaza Garlands */}
+      <GiantFestivalTree lampGlow={solar.lampGlow} />
+      <CampfireGarlandLights lampGlow={solar.lampGlow} />
 
       {/* Central Campfire Plaza */}
       <CozyCampfire lampGlow={solar.lampGlow} />

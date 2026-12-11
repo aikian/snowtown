@@ -8,11 +8,10 @@ export default defineConfig({
     host: true,
     port: 5173,
     proxy: {
-      '/snowtown/socket.io': {
+      '/snowtown/ws': {
         target: 'http://localhost:3001',
         ws: true,
         changeOrigin: true,
-        rewrite: (p) => p.replace(/^\/snowtown/, ''),
       },
       '/snowtown/api': {
         target: 'http://localhost:3001',

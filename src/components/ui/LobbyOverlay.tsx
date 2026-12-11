@@ -30,13 +30,23 @@ export const LobbyOverlay: React.FC = () => {
     cancelQueue,
   } = useGame();
 
-  // Generate fresh random Adjective + Noun nickname on every visit!
+  // Generate fresh random Adjective + Noun nickname AND random cute winter character look on every visit!
   const [name, setName] = useState(() => generateRandomSnowName());
-  const [hatStyle, setHatStyle] = useState<HatStyle>('bunny');
-  const [hatColor, setHatColor] = useState(HAT_COLORS[0]);
-  const [scarfColor, setScarfColor] = useState(SCARF_COLORS[1]);
-  const [coatColor, setCoatColor] = useState(COAT_COLORS[0]);
-  const [skinColor] = useState(SKIN_COLORS[0]);
+  const [hatStyle, setHatStyle] = useState<HatStyle>(
+    () => HAT_STYLES[Math.floor(Math.random() * HAT_STYLES.length)].id
+  );
+  const [hatColor, setHatColor] = useState(
+    () => HAT_COLORS[Math.floor(Math.random() * HAT_COLORS.length)]
+  );
+  const [scarfColor, setScarfColor] = useState(
+    () => SCARF_COLORS[Math.floor(Math.random() * SCARF_COLORS.length)]
+  );
+  const [coatColor, setCoatColor] = useState(
+    () => COAT_COLORS[Math.floor(Math.random() * COAT_COLORS.length)]
+  );
+  const [skinColor] = useState(
+    () => SKIN_COLORS[Math.floor(Math.random() * SKIN_COLORS.length)]
+  );
 
   const [receivedInvite, setReceivedInvite] = useState<InviteInfo | null>(null);
   const [serverStats, setServerStats] = useState<{

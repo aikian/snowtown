@@ -1,7 +1,8 @@
 import { HatStyle, PropType, WorldPropItem } from '../types/game';
+import type { AdArtworkTheme } from './festivalAdArt';
 
-// Expanded Animal Crossing winter island — over 4x the playable snow area!
-export const ISLAND_RADIUS = 50;
+// Massive expanded winter festival snow park (~2.4x playable area for 30+ co-op players!)
+export const ISLAND_RADIUS = 78;
 
 export interface TreeObstacle {
   id: string;
@@ -46,18 +47,21 @@ export interface FenceSegment {
 
 export const CAMPFIRE_POS = { x: 0, z: 0, radius: 1.3 };
 
-// Large eastern frozen skating lake
+// Sparkling Giant Winter Festival Christmas Tree on the north plaza edge
+export const FESTIVAL_TREE_POS = { x: 0, z: -17.5, radius: 2.1 };
+
+// Expanded eastern frozen skating lake
 export const FROZEN_POND = {
-  x: 19.5,
-  z: -12.0,
-  radius: 7.4,
+  x: 26.5,
+  z: -15.5,
+  radius: 10.5,
 };
 
-// Second cozy small skating pool in the southwest grove
+// Expanded cozy southwest skating pool
 export const SMALL_POND = {
-  x: -22.5,
-  z: 18.0,
-  radius: 4.5,
+  x: -29.0,
+  z: 24.0,
+  radius: 6.2,
 };
 
 // Charming wooden arch bridge spanning the snow creek near the eastern lake
@@ -78,6 +82,7 @@ export interface HighwayBillboardSpec {
   z: number;
   rotY: number;
   kind?: 'ad' | 'leaderboard';
+  theme?: AdArtworkTheme;
   badge: string;
   headline: string;
   subline: string;
@@ -90,13 +95,41 @@ export interface HighwayBillboardSpec {
   imageUrl?: string;
 }
 
-// 1 Giant Live Snowman TOP 5 LED Jumbotron + 3 Giant Perimeter Highway Billboards!
+export interface SkyAdBalloonSpec {
+  id: string;
+  x: number;
+  z: number;
+  altitude: number;
+  radius: number;
+  mainColor: string;
+  stripeColor: string;
+  accentColor: string;
+  badge: string;
+  headline: string;
+  subline: string;
+  theme: AdArtworkTheme;
+  /** Optional custom vertical banner image URL (2:3 aspect ratio) */
+  imageUrl?: string;
+}
+
+export interface SkyAdBlimpSpec {
+  altitude: number;
+  orbitRadius: number;
+  speed: number;
+  headline: string;
+  subline: string;
+  accent: string;
+  /** Optional custom side LED banner image URL (4:1 aspect ratio) */
+  imageUrl?: string;
+}
+
+// 1 Giant Live Snowman TOP 5 LED Jumbotron + 3 Giant Perimeter Dynamic Activity Billboards!
 export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
   {
     id: 'billboard-ranking',
-    x: 11.5,
-    z: -34.0,
-    rotY: -0.33,
+    x: 13.5,
+    z: -45.5,
+    rotY: -0.29,
     kind: 'leaderboard',
     badge: 'LIVE RANKING',
     headline: '눈사람 크기 TOP 5',
@@ -109,79 +142,161 @@ export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
   },
   {
     id: 'billboard-nw',
-    x: -28.0,
-    z: -23.5,
-    rotY: 0.87,
+    x: -38.0,
+    z: -31.0,
+    rotY: 0.89,
     kind: 'ad',
-    badge: 'WINTER PLAY · 24H',
-    headline: '스노우타운 겨울 광장',
-    subline: '친구랑 눈 굴리고 · 손가락으로 눈밭에 그림 그려요',
-    cta: '초대 링크 보내고 같이 놀기 →',
-    bgFrom: '#124e45',
-    bgTo: '#248573',
-    accent: '#ffe06b',
+    theme: 'igloo',
+    badge: 'IGLOO BUILDER',
+    headline: '내 맘대로 이글루 짓기',
+    subline: '큰 눈덩이 조각해 블록 쌓기 · 2층 사이 터치로 엇갈려 쌓아요!',
+    cta: '점프해서 지붕 위에도 올라가요 →',
+    bgFrom: '#123e54',
+    bgTo: '#23758c',
+    accent: '#7ce8ff',
     textColor: '#ffffff',
+    imageUrl: '/snowtown/ads/ad-igloo.jpg',
   },
   {
     id: 'billboard-sw',
-    x: -27.5,
-    z: 26.5,
+    x: -36.5,
+    z: 34.5,
     rotY: 2.34,
     kind: 'ad',
+    theme: 'snowball_fight',
     badge: 'SNOWBALL FIGHT',
     headline: '한판 붙자! 눈싸움 존',
-    subline: '작은 눈덩이를 주워 친구에게 톡! 맞추면 빙글빙글',
-    cta: '이글루 위에서 던지면 명중 UP',
-    bgFrom: '#752734',
-    bgTo: '#c44d42',
+    subline: '작은 눈덩이를 주워 톡! · 정통으로 맞추면 빙글빙글 어질어질',
+    cta: '친구 초대해서 눈싸움 한판 →',
+    bgFrom: '#752534',
+    bgTo: '#c44b42',
     accent: '#ffe38f',
     textColor: '#fffdf7',
+    imageUrl: '/snowtown/ads/ad-fight.jpg',
   },
   {
     id: 'billboard-se',
-    x: 33.5,
-    z: 12.5,
-    rotY: -1.93,
+    x: 44.0,
+    z: 17.5,
+    rotY: -1.94,
     kind: 'ad',
-    badge: 'IGLOO BUILDER',
-    headline: '내 맘대로 이글루 짓기',
-    subline: '큰 눈덩이를 조각해 화면 터치로 착착 쌓아보세요',
-    cta: '점프해서 지붕 위에도 올라가요!',
+    theme: 'snow_draw',
+    badge: 'SNOW SKETCH',
+    headline: '눈밭에 손가락 그림판',
+    subline: '상단 연필 버튼 눌러 바로 낙서 · 6가지 파스텔 색으로 작품 완성!',
+    cta: '남쪽 순백 광장에서 그려보세요 →',
     bgFrom: '#203266',
     bgTo: '#4e4296',
-    accent: '#7ce8ff',
+    accent: '#ffd866',
     textColor: '#ffffff',
+    imageUrl: '/snowtown/ads/ad-draw.jpg',
   },
 ];
 
-// Lighter, airier pine & cedar groves — open snow meadows for giant snowmen, igloos & perimeter billboard sightlines!
+// 4 Giant Tethered Festival Air Balloons floating high in the sky (customizable ad slots!)
+export const SKY_AD_BALLOONS: SkyAdBalloonSpec[] = [
+  {
+    id: 'balloon-nw',
+    x: -24.0,
+    z: -38.0,
+    altitude: 22.5,
+    radius: 4.1,
+    mainColor: '#ff6b7d',
+    stripeColor: '#fff7e8',
+    accentColor: '#ffe06b',
+    badge: 'CO-OP CHALLENGE',
+    headline: '초대형 눈사람',
+    subline: '친구와 같이 굴려 1위 도전!',
+    theme: 'giant_snowman',
+    imageUrl: '/snowtown/ads/balloon-snowman.jpg',
+  },
+  {
+    id: 'balloon-ne',
+    x: 37.5,
+    z: -29.0,
+    altitude: 24.0,
+    radius: 4.2,
+    mainColor: '#2ba5df',
+    stripeColor: '#e8f8ff',
+    accentColor: '#84f0ff',
+    badge: 'FROZEN LAKE',
+    headline: '얼음 호수 질주',
+    subline: '빙판 위 짜릿한 스케이팅!',
+    theme: 'ice_skating',
+    imageUrl: '/snowtown/ads/balloon-lake.jpg',
+  },
+  {
+    id: 'balloon-se',
+    x: 34.0,
+    z: 34.0,
+    altitude: 23.0,
+    radius: 4.0,
+    mainColor: '#29b385',
+    stripeColor: '#f2fff9',
+    accentColor: '#ffe57a',
+    badge: 'IGLOO TOWN',
+    headline: '협동 이글루 마을',
+    subline: '우리만의 비밀 아지트 짓기!',
+    theme: 'coop_igloo',
+    imageUrl: '/snowtown/ads/balloon-igloo.jpg',
+  },
+  {
+    id: 'balloon-sw',
+    x: -36.0,
+    z: 10.5,
+    altitude: 21.5,
+    radius: 4.0,
+    mainColor: '#7b5ce0',
+    stripeColor: '#f5f0ff',
+    accentColor: '#ff9ec2',
+    badge: 'SNOW CANVAS',
+    headline: '눈밭 대형 도화지',
+    subline: '손가락으로 하트·글씨 쓱쓱!',
+    theme: 'snow_canvas',
+    imageUrl: '/snowtown/ads/balloon-draw.jpg',
+  },
+];
+
+// 1 Slow-Cruising Giant Festival Sky Blimp circling high above the snow park!
+export const SKY_AD_BLIMP: SkyAdBlimpSpec = {
+  altitude: 34,
+  orbitRadius: 42,
+  speed: 0.055,
+  headline: '☃️ 스노우타운 겨울 축제',
+  subline: '눈사람 1위 · 협동 이글루 · 눈싸움 · 눈밭 그림까지!',
+  accent: '#ffe06b',
+  imageUrl: '/snowtown/ads/blimp-banner.jpg',
+};
+
+// Spacious alpine pine & cedar groves framing the giant 78m festival snow park
 export const TREES: TreeObstacle[] = (() => {
   const list: TreeObstacle[] = [];
-  // Outer forest ring (reduced from 34 -> 14 for spacious horizon views)
-  const outerCount = 14;
+  const outerCount = 18;
   for (let i = 0; i < outerCount; i++) {
-    const a = (i / outerCount) * Math.PI * 2 + (i % 2) * 0.08;
-    const r = 42.5 + ((i * 7) % 4) * 1.1;
+    const a = (i / outerCount) * Math.PI * 2 + (i % 2) * 0.07;
+    const r = 68.5 + ((i * 7) % 4) * 1.4;
     list.push({
       id: `to-${i}`,
       x: Math.cos(a) * r,
       z: Math.sin(a) * r,
-      scale: 1.08 + ((i * 13) % 4) * 0.12,
-      radius: 1.05,
+      scale: 1.2 + ((i * 13) % 4) * 0.14,
+      radius: 1.15,
       variant: i % 3 === 0 ? 'cedar' : 'pine',
     });
   }
 
-  // Selective scenic accent trees positioned cleanly clear of all 4 giant perimeter billboards
+  // Selective scenic accent trees positioned cleanly clear of ponds, billboards & balloons
   const accents: Array<[number, number, number, 'pine' | 'cedar']> = [
-    [-16, -34, 1.18, 'pine'],
-    [-4, -32, 1.15, 'cedar'],
-    [32, -18, 1.15, 'pine'],
-    [25, 28, 1.2, 'cedar'],
-    [10, 32, 1.12, 'pine'],
-    [-14, 34, 1.2, 'pine'],
-    [-35, 3, 1.15, 'cedar'],
-    [-34, -12, 1.1, 'pine'],
+    [-20, -48, 1.22, 'pine'],
+    [-5, -42, 1.18, 'cedar'],
+    [45, -24, 1.2, 'pine'],
+    [42, 34, 1.24, 'cedar'],
+    [14, 48, 1.16, 'pine'],
+    [-18, 48, 1.22, 'pine'],
+    [-50, 4, 1.18, 'cedar'],
+    [-48, -18, 1.15, 'pine'],
+    [52, -4, 1.2, 'cedar'],
+    [2, 54, 1.18, 'pine'],
   ];
 
   accents.forEach(([x, z, scale, variant], i) => {

@@ -32,7 +32,7 @@ export const GameScene: React.FC = () => {
     <Canvas
       shadows="percentage"
       dpr={[1, 1.75]}
-      camera={{ fov: 45, near: 0.25, far: 260, position: [0, 10, 17] }}
+      camera={{ fov: 45, near: 0.25, far: 380, position: [0, 10, 17] }}
       gl={{
         antialias: true,
         powerPreference: 'high-performance',

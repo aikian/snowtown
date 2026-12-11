@@ -33,8 +33,8 @@ export const InviteModal: React.FC<InviteModalProps> = ({ open, onClose }) => {
 
   const shareText =
     mode === 'local'
-      ? `☃️ 지금 우리 와이파이에서 스노우타운 같이 하자! ${myName}님이 기다리는 중 👇`
-      : `☃️ 같이 초대형 눈사람 만들래? ${myName}님이 스노우타운으로 초대했어! 링크 누르면 바로 입장 👇`;
+      ? `☃️ 야 지금 우리 와이파이에서 눈싸움·이글루 같이 만들자! ${myName}님이 기다리는 중 (설치 없이 1초 입장 👇)`
+      : `☃️ 야 지금 스노우타운 들어와! 같이 초대형 눈사람 1위 찍고 이글루·눈싸움 한판 하자 🔥 ${myName}님이 기다리는 중 👇`;
 
   const copyInvite = async (customToast?: { title: string; subtitle: string }) => {
     try {

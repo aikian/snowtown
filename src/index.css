@@ -1589,12 +1589,42 @@ input:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ac-draw-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }
 
 .ac-draw-swatches {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+}
+
+.ac-draw-sizes {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ac-draw-size-btn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--ac-sand);
+  color: var(--ac-ink-soft);
+  font-size: 11px;
+  border: 1.5px solid transparent;
+}
+
+.ac-draw-size-btn.active {
+  background: #e3f4ff;
+  color: var(--ac-sky-deep);
+  border-color: var(--ac-sky);
 }
 
 .ac-draw-swatch {

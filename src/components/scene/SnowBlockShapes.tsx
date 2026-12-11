@@ -66,6 +66,8 @@ export function getBlockGeometry(shape: BlockShape): THREE.BufferGeometry {
     });
     g.rotateX(-Math.PI / 2);
     g.translate(0, -(H - 0.05) / 2, 0);
+    // Curve inward toward the player (-Z) right from the start!
+    g.rotateY(Math.PI);
     g.computeVertexNormals();
     cachedGeos.curved = g;
     return g;
@@ -108,7 +110,10 @@ export function getBlockGeometry(shape: BlockShape): THREE.BufferGeometry {
     }
     s.lineTo(hw, -hh);
     s.lineTo(hw, hh);
-    s.lineTo(-hw, hh);
+    // Subdivide top edge so the arch curves smoothly inward toward the player (-Z)
+    for (let i = 1; i <= 8; i++) {
+      s.lineTo(hw - (i / 8) * W, hh);
+    }
     s.closePath();
 
     const g = new THREE.ExtrudeGeometry(s, {
@@ -119,6 +124,19 @@ export function getBlockGeometry(shape: BlockShape): THREE.BufferGeometry {
       bevelSegments: 2,
     });
     g.translate(0, 0, -(D - 0.05) / 2);
+
+    // Bend the arch doorway gently inward toward the player (-Z) matching the curved igloo wall!
+    const bendR = 2.45;
+    const pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i);
+      const vz = pos.getZ(i);
+      const theta = vx / bendR;
+      const r = bendR + vz;
+      pos.setX(i, Math.sin(theta) * r);
+      pos.setZ(i, Math.cos(theta) * r - bendR);
+    }
+    pos.needsUpdate = true;
     g.computeVertexNormals();
     cachedGeos.arch = g;
     return g;

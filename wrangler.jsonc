@@ -1,0 +1,37 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "snowtown",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-11",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/snowtown/api/*", "/snowtown/ws", "/api/*", "/ws", "/snowtown", "/snowtown/*"]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SNOW_ROOM",
+        "class_name": "SnowRoomDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["SnowRoomDO"]
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "select.uxo.kr/snowtown*",
+      "zone_name": "uxo.kr"
+    }
+  ]
+}

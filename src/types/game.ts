@@ -126,6 +126,7 @@ export interface ThrownSnowball {
 
 export interface SnowDrawDot {
   id: string;
+  strokeId?: string;
   x: number;
   z: number;
   color: string;

@@ -6,11 +6,13 @@ import { ContextAction, PlacedSnowBlock } from '../../types/game';
 import {
   CAMPFIRE_POS,
   COTTAGES,
+  FESTIVAL_TREE_POS,
   getSurfaceType,
   HIGHWAY_BILLBOARDS,
   ISLAND_RADIUS,
   PROP_META,
   ROCKS,
+  SKY_AD_BALLOONS,
   TREES,
 } from '../../utils/worldData';
 import { BLOCK_SHAPE_META, BLOCK_UNIT, CARVE_MIN_RADIUS, getBlocksFromSnowballRadius } from '../../utils/blockShapes';
@@ -101,6 +103,7 @@ export const GameController: React.FC = () => {
     tapPlaceRef,
     drawMode,
     drawColor,
+    drawSize,
     drawStrokeQueueRef,
     juiceRef,
     setContextAction,
@@ -110,7 +113,7 @@ export const GameController: React.FC = () => {
     reportSnowballHit,
     syncMeltStep,
     addSnowTrail,
-    addDrawDot,
+    addDrawBatch,
     triggerPrimaryAction,
     placeBlockAtPreview,
     triggerJump,
@@ -133,6 +136,8 @@ export const GameController: React.FC = () => {
   const lastStepVfxRef = useRef(0);
   const reducedMotionRef = useRef(false);
   const lastTapSeqRef = useRef(0);
+  const lastDrawWorldRef = useRef<{ x: number; z: number; strokeId?: string } | null>(null);
+  const savedPitchBeforeDrawRef = useRef<number | null>(null);
   const raycasterRef = useRef(new THREE.Raycaster());
   const groundPlaneRef = useRef(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
   const tempVec2Ref = useRef(new THREE.Vector2());
@@ -156,6 +161,21 @@ export const GameController: React.FC = () => {
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }, []);
+
+  // Gently tilt camera slightly higher for comfortable snow sketching when Draw Mode is enabled
+  useEffect(() => {
+    if (drawMode) {
+      savedPitchBeforeDrawRef.current = cameraPitchRef.current;
+      if (cameraPitchRef.current < 0.86) {
+        cameraPitchRef.current = 0.94;
+      }
+      lastDrawWorldRef.current = null;
+    } else if (savedPitchBeforeDrawRef.current !== null) {
+      cameraPitchRef.current = savedPitchBeforeDrawRef.current;
+      savedPitchBeforeDrawRef.current = null;
+      lastDrawWorldRef.current = null;
+    }
+  }, [cameraPitchRef, drawMode]);
 
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
@@ -290,8 +310,10 @@ export const GameController: React.FC = () => {
     };
 
     resolveCircle(CAMPFIRE_POS.x, CAMPFIRE_POS.z, CAMPFIRE_POS.radius);
+    resolveCircle(FESTIVAL_TREE_POS.x, FESTIVAL_TREE_POS.z, FESTIVAL_TREE_POS.radius);
     for (const c of COTTAGES) resolveCircle(c.x, c.z, c.radius);
     for (const bb of HIGHWAY_BILLBOARDS) resolveCircle(bb.x, bb.z, 1.35);
+    for (const b of SKY_AD_BALLOONS) resolveCircle(b.x, b.z, 0.9);
     for (const t of TREES) resolveCircle(t.x, t.z, t.radius);
     for (const r of ROCKS) resolveCircle(r.x, r.z, r.radius);
     for (const sm of snowmenRef.current) {
@@ -581,22 +603,53 @@ export const GameController: React.FC = () => {
       }
     }
 
-    // 4b. Finger Snow Floor Drawing Raycast (when Draw Mode is active!)
+    // 4b. Smooth Continuous Interpolated Finger Snow Floor Drawing (batched per frame for zero gaps & low bandwidth!)
     if (drawMode && drawStrokeQueueRef.current.length > 0) {
       const queue = drawStrokeQueueRef.current.splice(0, drawStrokeQueueRef.current.length);
       const rc = raycasterRef.current;
       const hitPt = tempHitRef.current;
+      const batch: Array<{ x: number; z: number; color: string; r: number; strokeId?: string }> = [];
+      const radius = drawSize || 0.28;
+      const stepSpacing = Math.max(0.06, radius * 0.38);
+
       for (const pt of queue) {
+        if (pt.isStart) {
+          lastDrawWorldRef.current = null;
+        }
         tempVec2Ref.current.set(pt.ndcX, pt.ndcY);
         rc.setFromCamera(tempVec2Ref.current, camera);
         if (rc.ray.intersectPlane(groundPlaneRef.current, hitPt)) {
           if (Math.hypot(hitPt.x, hitPt.z) < ISLAND_RADIUS - 1.5) {
-            addDrawDot(hitPt.x, hitPt.z, drawColor, 0.25);
-            if (Math.random() < 0.25) {
-              emitSnowVfx(hitPt.x, 0.04, hitPt.z, 'step');
-              sound.playFootstep('snow');
+            const prev = lastDrawWorldRef.current;
+            if (!prev || prev.strokeId !== pt.strokeId) {
+              batch.push({ x: hitPt.x, z: hitPt.z, color: drawColor, r: radius, strokeId: pt.strokeId });
+              lastDrawWorldRef.current = { x: hitPt.x, z: hitPt.z, strokeId: pt.strokeId };
+            } else {
+              const dist = Math.hypot(hitPt.x - prev.x, hitPt.z - prev.z);
+              if (dist >= stepSpacing * 0.75) {
+                const steps = Math.min(20, Math.max(1, Math.ceil(dist / stepSpacing)));
+                for (let s = 1; s <= steps; s++) {
+                  const t = s / steps;
+                  batch.push({
+                    x: prev.x + (hitPt.x - prev.x) * t,
+                    z: prev.z + (hitPt.z - prev.z) * t,
+                    color: drawColor,
+                    r: radius,
+                    strokeId: pt.strokeId,
+                  });
+                }
+                lastDrawWorldRef.current = { x: hitPt.x, z: hitPt.z, strokeId: pt.strokeId };
+              }
             }
           }
+        }
+      }
+      if (batch.length > 0) {
+        addDrawBatch(batch);
+        const last = batch[batch.length - 1];
+        if (Math.random() < 0.35) {
+          emitSnowVfx(last.x, 0.04, last.z, 'step');
+          sound.playFootstep('snow');
         }
       }
     }
@@ -705,9 +758,10 @@ export const GameController: React.FC = () => {
               targetZ = bridge.z;
               targetRotY = bridge.rotY;
             } else {
-              // Snap seamlessly edge-to-edge along tangent!
+              // Snap seamlessly edge-to-edge along tangent (curved & arch wrap inward toward the player!)
               const spacing = BLOCK_UNIT.width * 0.96;
-              const curveStep = me.carrying.shape === 'curved' ? side * -0.4 : 0;
+              const isCurvedWrap = me.carrying.shape === 'curved' || me.carrying.shape === 'arch';
+              const curveStep = isCurvedWrap ? side * 0.4 : 0;
               const midRot = hitBlock.rotY + curveStep * 0.5;
               targetX = hitBlock.x + Math.cos(midRot) * spacing * side;
               targetZ = hitBlock.z - Math.sin(midRot) * spacing * side;
@@ -857,7 +911,8 @@ export const GameController: React.FC = () => {
                 snapped = true;
               } else {
                 const spacing = BLOCK_UNIT.width * 0.96;
-                const curveStep = me.carrying.shape === 'curved' ? side * -0.4 : 0;
+                const isCurvedWrap = me.carrying.shape === 'curved' || me.carrying.shape === 'arch';
+                const curveStep = isCurvedWrap ? side * 0.4 : 0;
                 const midRot = nearest.rotY + curveStep * 0.5;
                 gx = nearest.x + Math.cos(midRot) * spacing * side;
                 gz = nearest.z - Math.sin(midRot) * spacing * side;

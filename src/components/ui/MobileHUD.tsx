@@ -25,10 +25,18 @@ import { ToastBanner } from './ToastBanner';
 const JOY_MAX_RADIUS = 48;
 
 const SNOW_BRUSH_COLORS = [
-  { color: '#8bc2eb', label: '눈 파기' },
-  { color: '#ff7c9d', label: '딸기' },
-  { color: '#42d9a8', label: '민트' },
-  { color: '#ffd059', label: '레몬' },
+  { color: '#6cb8eb', label: '아이스블루' },
+  { color: '#ff6b93', label: '딸기' },
+  { color: '#36d39e', label: '민트' },
+  { color: '#ffca45', label: '레몬' },
+  { color: '#a78bfa', label: '라벤더' },
+  { color: '#6e4d3a', label: '코코아' },
+];
+
+const SNOW_BRUSH_SIZES = [
+  { size: 0.16, label: '가는' },
+  { size: 0.28, label: '보통' },
+  { size: 0.44, label: '굵은' },
 ];
 
 export const MobileHUD: React.FC = () => {
@@ -42,6 +50,7 @@ export const MobileHUD: React.FC = () => {
     snowHitFlashUntil,
     drawMode,
     drawColor,
+    drawSize,
     placementUI,
     joyRef,
     cameraYawRef,
@@ -51,6 +60,8 @@ export const MobileHUD: React.FC = () => {
     drawStrokeQueueRef,
     setDrawMode,
     setDrawColor,
+    setDrawSize,
+    undoSnowDrawStroke,
     clearSnowDrawing,
     triggerPrimaryAction,
     triggerJump,
@@ -94,6 +105,8 @@ export const MobileHUD: React.FC = () => {
   const joyPointerId = useRef<number | null>(null);
   const joyOrigin = useRef({ x: 0, y: 0 });
   const drawPointerId = useRef<number | null>(null);
+  const drawStrokeIdRef = useRef<string>('');
+  const drawPinchPointers = useRef<Map<number, { x: number; y: number }>>(new Map());
   const camPointers = useRef<Map<number, { x: number; y: number }>>(new Map());
   const tapCandidate = useRef<{ id: number; startX: number; startY: number; startTime: number; moved: boolean } | null>(null);
   const tapSeqRef = useRef(0);
@@ -127,10 +140,10 @@ export const MobileHUD: React.FC = () => {
     };
   }, [joyRef]);
 
-  const pushDrawPoint = (clientX: number, clientY: number) => {
+  const pushDrawPoint = (clientX: number, clientY: number, isStart = false) => {
     const ndcX = (clientX / window.innerWidth) * 2 - 1;
     const ndcY = -(clientY / window.innerHeight) * 2 + 1;
-    drawStrokeQueueRef.current.push({ ndcX, ndcY });
+    drawStrokeQueueRef.current.push({ ndcX, ndcY, isStart, strokeId: drawStrokeIdRef.current });
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -138,12 +151,19 @@ export const MobileHUD: React.FC = () => {
     const w = window.innerWidth;
     const h = window.innerHeight;
 
-    // Snow Floor Finger Drawing Mode: 1-finger drag paints directly on the snow! (2-finger still pinches)
+    // Snow Floor Finger Drawing Mode: 1-finger drag paints smoothly; 2-finger pinch zooms/rotates!
     if (drawMode) {
-      if (drawPointerId.current === null) {
+      drawPinchPointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      e.currentTarget.setPointerCapture(e.pointerId);
+      if (drawPinchPointers.current.size === 1) {
         drawPointerId.current = e.pointerId;
-        pushDrawPoint(e.clientX, e.clientY);
-        e.currentTarget.setPointerCapture(e.pointerId);
+        drawStrokeIdRef.current = `st-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        pushDrawPoint(e.clientX, e.clientY, true);
+      } else if (drawPinchPointers.current.size === 2) {
+        // Second finger down -> switch cleanly to 2-finger pinch zoom/orbit without stray dots!
+        drawPointerId.current = null;
+        const pts = Array.from(drawPinchPointers.current.values());
+        lastPinchDist.current = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       }
       return;
     }
@@ -186,8 +206,25 @@ export const MobileHUD: React.FC = () => {
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (drawMode && e.pointerId === drawPointerId.current) {
-      pushDrawPoint(e.clientX, e.clientY);
+    if (drawMode) {
+      if (drawPinchPointers.current.has(e.pointerId)) {
+        const prev = drawPinchPointers.current.get(e.pointerId)!;
+        drawPinchPointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (drawPinchPointers.current.size >= 2) {
+          const pts = Array.from(drawPinchPointers.current.values());
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (lastPinchDist.current !== null) {
+            const diff = dist - lastPinchDist.current;
+            cameraZoomRef.current = Math.max(0.55, Math.min(2.1, cameraZoomRef.current - diff * 0.003));
+          }
+          lastPinchDist.current = dist;
+          cameraYawRef.current -= (e.clientX - prev.x) * 0.003;
+          return;
+        }
+      }
+      if (e.pointerId === drawPointerId.current) {
+        pushDrawPoint(e.clientX, e.clientY, false);
+      }
       return;
     }
 
@@ -242,6 +279,12 @@ export const MobileHUD: React.FC = () => {
   };
 
   const handlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (drawPinchPointers.current.has(e.pointerId)) {
+      drawPinchPointers.current.delete(e.pointerId);
+      if (drawPinchPointers.current.size < 2) {
+        lastPinchDist.current = null;
+      }
+    }
     if (e.pointerId === drawPointerId.current) {
       drawPointerId.current = null;
       return;
@@ -371,10 +414,10 @@ export const MobileHUD: React.FC = () => {
 
       <ToastBanner offsetBelowBar={isHoldingBlock || drawMode} />
 
-      {/* Compact Floating Snow Drawing Brush Bar (appears ONLY when drawing on snow!) */}
+      {/* Smooth Finger Snow Sketching Bar (6 colors + 3 sizes + Undo + 2-finger zoom!) */}
       {drawMode && (
         <div className="ac-draw-bar">
-          <span className="ac-draw-hint">손가락으로 눈밭에 그려보세요!</span>
+          <span className="ac-draw-hint">한 손가락으로 눈밭 그림 · 두 손가락으로 확대/회전</span>
           <div className="ac-draw-tools">
             <div className="ac-draw-swatches">
               {SNOW_BRUSH_COLORS.map((b) => (
@@ -391,9 +434,30 @@ export const MobileHUD: React.FC = () => {
                 />
               ))}
             </div>
-            <button type="button" className="ac-mini-pill" onClick={clearSnowDrawing} title="그림 지우기">
+            <div className="ac-draw-sizes">
+              {SNOW_BRUSH_SIZES.map((sz) => (
+                <button
+                  key={sz.label}
+                  type="button"
+                  className={`ac-draw-size-btn ${drawSize === sz.size ? 'active' : ''}`}
+                  onClick={() => {
+                    sound.playUiTick(620);
+                    setDrawSize(sz.size);
+                  }}
+                >
+                  {sz.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="ac-draw-row-actions">
+            <button type="button" className="ac-mini-pill" onClick={undoSnowDrawStroke} title="직전 선 되돌리기">
+              <Undo2 size={12} />
+              <span>되돌리기</span>
+            </button>
+            <button type="button" className="ac-mini-pill" onClick={clearSnowDrawing} title="전체 지우기">
               <Eraser size={12} />
-              <span>지우기</span>
+              <span>전체 지우기</span>
             </button>
             <button
               type="button"

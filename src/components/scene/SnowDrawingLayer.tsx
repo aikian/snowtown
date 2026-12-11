@@ -3,18 +3,20 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGame } from '../../store/useGameStore';
 
-const MAX_DRAW_DOTS = 600;
+const MAX_DRAW_DOTS = 1800;
 
 function makeBrushTexture(): THREE.CanvasTexture {
-  const size = 64;
+  const size = 96;
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
   const ctx = c.getContext('2d')!;
   const half = size / 2;
+  // Crisp solid snow-paint core with smooth anti-aliased edge for continuous unbroken strokes
   const g = ctx.createRadialGradient(half, half, 4, half, half, half);
-  g.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
-  g.addColorStop(0.62, 'rgba(255, 255, 255, 0.72)');
+  g.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  g.addColorStop(0.68, 'rgba(255, 255, 255, 0.96)');
+  g.addColorStop(0.86, 'rgba(255, 255, 255, 0.48)');
   g.addColorStop(1, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
@@ -50,12 +52,12 @@ export const SnowDrawingLayer: React.FC = () => {
     const startIdx = Math.max(0, dots.length - MAX_DRAW_DOTS);
     for (let i = 0; i < count; i++) {
       const d = dots[startIdx + i];
-      dummy.position.set(d.x, 0.028, d.z);
+      dummy.position.set(d.x, 0.032, d.z);
       dummy.rotation.set(-Math.PI / 2, 0, 0);
       dummy.scale.set(d.r, d.r, 1);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
-      colorObj.set(d.color || '#8ec5e8');
+      colorObj.set(d.color || '#6cb8eb');
       mesh.setColorAt(i, colorObj);
     }
     mesh.count = count;
@@ -74,11 +76,11 @@ export const SnowDrawingLayer: React.FC = () => {
       <meshBasicMaterial
         map={brushTex}
         transparent
-        opacity={0.85}
+        opacity={0.92}
         depthWrite={false}
         polygonOffset
-        polygonOffsetFactor={-3}
-        polygonOffsetUnits={-3}
+        polygonOffsetFactor={-4}
+        polygonOffsetUnits={-4}
       />
     </instancedMesh>
   );
