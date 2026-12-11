@@ -984,7 +984,7 @@ const HighwayBillboard: React.FC<{
   const screenEmissive = 0.34 + lampGlow * 0.68;
 
   return (
-    <group position={[spec.x, 0, spec.z]} rotation={[0, spec.rotY, 0]}>
+    <group position={[spec.x, 0, spec.z]} rotation={[0, spec.rotY, 0]} scale={1.52}>
       {/* Concrete highway foundation & snow skirt (aligned under rear monopole) */}
       <mesh position={[0, 0.35, -0.32]} castShadow receiveShadow>
         <cylinderGeometry args={[0.78, 0.92, 0.7, 12]} />
@@ -1140,7 +1140,7 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
   return (
     <group>
       <color attach="background" args={[solar.fog]} />
-      <fog attach="fog" args={[solar.fog, 44, 134]} />
+      <fog attach="fog" args={[solar.fog, 62, 168]} />
 
       {/* 6-Stop Real-Time Gradient Sky Dome + Sun/Moon + Stars + Aurora */}
       <GradientSkyDome

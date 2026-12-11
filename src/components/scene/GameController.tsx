@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGame } from '../../store/useGameStore';
-import { ContextAction } from '../../types/game';
+import { ContextAction, PlacedSnowBlock } from '../../types/game';
 import {
   CAMPFIRE_POS,
   COTTAGES,
@@ -25,6 +25,60 @@ const BASE_FOV = 45;
 function pseudoNoise(t: number, seed: number): number {
   const x = Math.sin(t * 12.9898 + seed * 78.233) * 43758.5453;
   return (x - Math.floor(x)) * 2 - 1;
+}
+
+function lerpAngle(a: number, b: number, t: number): number {
+  let diff = b - a;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  return a + diff * t;
+}
+
+// Find an adjacent snow block on the same layer along anchor's left (-1) or right (+1) tangent
+function findSideNeighbor(
+  anchor: PlacedSnowBlock,
+  side: 1 | -1,
+  allBlocks: PlacedSnowBlock[]
+): PlacedSnowBlock | null {
+  const tanX = Math.cos(anchor.rotY);
+  const tanZ = -Math.sin(anchor.rotY);
+  const fwdX = Math.sin(anchor.rotY);
+  const fwdZ = Math.cos(anchor.rotY);
+  let best: PlacedSnowBlock | null = null;
+  let bestDist = Infinity;
+
+  for (const pb of allBlocks) {
+    if (pb.id === anchor.id) continue;
+    if (Math.abs(pb.y - anchor.y) > 0.26) continue;
+    const dx = pb.x - anchor.x;
+    const dz = pb.z - anchor.z;
+    const along = (dx * tanX + dz * tanZ) * side;
+    const across = Math.abs(dx * fwdX + dz * fwdZ);
+    if (along > BLOCK_UNIT.width * 0.4 && along < BLOCK_UNIT.width * 1.65 && across < 0.62) {
+      const d = Math.hypot(dx, dz);
+      if (d < bestDist) {
+        bestDist = d;
+        best = pb;
+      }
+    }
+  }
+  return best;
+}
+
+// Compute a 2nd-layer staggered/running-bond bridge spot spanning directly between two lower blocks!
+function computeBridgeSpot(
+  a: PlacedSnowBlock,
+  b: PlacedSnowBlock,
+  tiltX: number
+): { x: number; y: number; z: number; rotY: number } {
+  const rotY = lerpAngle(a.rotY, b.rotY, 0.5);
+  const inwardStep = tiltX > 0.15 ? Math.sin(tiltX) * 0.24 : 0;
+  return {
+    x: (a.x + b.x) * 0.5 - Math.sin(rotY) * inwardStep,
+    y: Math.max(a.y, b.y) + BLOCK_UNIT.height,
+    z: (a.z + b.z) * 0.5 - Math.cos(rotY) * inwardStep,
+    rotY,
+  };
 }
 
 export const GameController: React.FC = () => {
@@ -63,6 +117,7 @@ export const GameController: React.FC = () => {
     rotatePlacement,
     tiltPlacement,
     adjustHeightPlacement,
+    nudgePlacementSide,
   } = useGame();
 
   const { camera } = useThree();
@@ -124,6 +179,10 @@ export const GameController: React.FC = () => {
         adjustHeightPlacement(0.26);
       } else if (e.code === 'KeyV') {
         adjustHeightPlacement(-0.26);
+      } else if (e.code === 'BracketLeft') {
+        nudgePlacementSide(-1);
+      } else if (e.code === 'BracketRight') {
+        nudgePlacementSide(1);
       }
     };
     const onUp = (e: KeyboardEvent) => {
@@ -141,7 +200,7 @@ export const GameController: React.FC = () => {
       window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', onBlur);
     };
-  }, [adjustHeightPlacement, joyRef, rotatePlacement, tiltPlacement, triggerJump, triggerPrimaryAction]);
+  }, [adjustHeightPlacement, joyRef, nudgePlacementSide, rotatePlacement, tiltPlacement, triggerJump, triggerPrimaryAction]);
 
   useFrame(({ clock }, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -232,7 +291,7 @@ export const GameController: React.FC = () => {
 
     resolveCircle(CAMPFIRE_POS.x, CAMPFIRE_POS.z, CAMPFIRE_POS.radius);
     for (const c of COTTAGES) resolveCircle(c.x, c.z, c.radius);
-    for (const bb of HIGHWAY_BILLBOARDS) resolveCircle(bb.x, bb.z, 0.95);
+    for (const bb of HIGHWAY_BILLBOARDS) resolveCircle(bb.x, bb.z, 1.35);
     for (const t of TREES) resolveCircle(t.x, t.z, t.radius);
     for (const r of ROCKS) resolveCircle(r.x, r.z, r.radius);
     for (const sm of snowmenRef.current) {
@@ -555,8 +614,9 @@ export const GameController: React.FC = () => {
         rc.setFromCamera(tempVec2Ref.current, camera);
 
         let bestT = Infinity;
-        let hitBlock: (typeof placedBlocksRef.current)[number] | null = null;
+        let hitBlock: PlacedSnowBlock | null = null;
         let hitLocalPt = new THREE.Vector3();
+        let hitWorldPt = new THREE.Vector3();
 
         // Exact oriented-box raycast against all placed snow blocks!
         const box = tempBoxRef.current;
@@ -577,6 +637,7 @@ export const GameController: React.FC = () => {
               bestT = worldDist;
               hitBlock = pb;
               hitLocalPt = localHit.clone();
+              hitWorldPt = localHit.clone().applyMatrix4(tempMat4Ref.current);
             }
           }
         }
@@ -597,29 +658,85 @@ export const GameController: React.FC = () => {
           const az = Math.abs(nzNorm);
 
           if (ay >= ax && ay >= az) {
-            // Tapped TOP face -> stack cleanly right on top (with optional dome inward step!)
-            const inwardStep = p.tiltX > 0.15 ? Math.sin(p.tiltX) * 0.24 : 0;
-            targetX = hitBlock.x - Math.sin(hitBlock.rotY) * inwardStep;
-            targetZ = hitBlock.z - Math.cos(hitBlock.rotY) * inwardStep;
-            targetY = hitBlock.y + BLOCK_UNIT.height;
-            targetRotY = hitBlock.rotY;
+            // Tapped TOP face!
+            if (!p.snapAssist) {
+              // FREE MODE: place at exact tapped XZ on top of this block!
+              targetX = hitWorldPt.x;
+              targetY = hitBlock.y + BLOCK_UNIT.height;
+              targetZ = hitWorldPt.z;
+              targetRotY = hitBlock.rotY;
+            } else if (Math.abs(nxNorm) > 0.24) {
+              // Tapped LEFT or RIGHT third of top face -> RUNNING-BOND / STAGGERED 2ND-FLOOR STACKING!
+              const side: 1 | -1 = nxNorm >= 0 ? 1 : -1;
+              const neighbor = findSideNeighbor(hitBlock, side, placedBlocksRef.current);
+              if (neighbor) {
+                // Bridge cleanly right across the seam between hitBlock and its neighbor!
+                const bridge = computeBridgeSpot(hitBlock, neighbor, p.tiltX);
+                targetX = bridge.x;
+                targetY = bridge.y;
+                targetZ = bridge.z;
+                targetRotY = bridge.rotY;
+              } else {
+                // Half-brick overhang stagger even before placing the 2nd lower block!
+                const inwardStep = p.tiltX > 0.15 ? Math.sin(p.tiltX) * 0.24 : 0;
+                const halfShift = side * BLOCK_UNIT.width * 0.5;
+                targetX = hitBlock.x + Math.cos(hitBlock.rotY) * halfShift - Math.sin(hitBlock.rotY) * inwardStep;
+                targetZ = hitBlock.z - Math.sin(hitBlock.rotY) * halfShift - Math.cos(hitBlock.rotY) * inwardStep;
+                targetY = hitBlock.y + BLOCK_UNIT.height;
+                targetRotY = hitBlock.rotY;
+              }
+            } else {
+              // Tapped CENTER of top face -> stack cleanly right on top (with optional dome inward step!)
+              const inwardStep = p.tiltX > 0.15 ? Math.sin(p.tiltX) * 0.24 : 0;
+              targetX = hitBlock.x - Math.sin(hitBlock.rotY) * inwardStep;
+              targetZ = hitBlock.z - Math.cos(hitBlock.rotY) * inwardStep;
+              targetY = hitBlock.y + BLOCK_UNIT.height;
+              targetRotY = hitBlock.rotY;
+            }
           } else if (ax >= az) {
-            // Tapped LEFT or RIGHT side -> snap seamlessly edge-to-edge along tangent!
-            const side = nxNorm >= 0 ? 1 : -1;
-            const spacing = BLOCK_UNIT.width * 0.96;
-            const curveStep = me.carrying.shape === 'curved' ? side * -0.4 : 0;
-            const midRot = hitBlock.rotY + curveStep * 0.5;
-            targetX = hitBlock.x + Math.cos(midRot) * spacing * side;
-            targetZ = hitBlock.z - Math.sin(midRot) * spacing * side;
-            targetY = hitBlock.y;
-            targetRotY = hitBlock.rotY + curveStep;
+            // Tapped LEFT or RIGHT side!
+            const side: 1 | -1 = nxNorm >= 0 ? 1 : -1;
+            const existingNeighbor = findSideNeighbor(hitBlock, side, placedBlocksRef.current);
+            if (existingNeighbor) {
+              // Tapped the seam between two side-by-side blocks -> pop up onto Layer +1 bridging them!
+              const bridge = computeBridgeSpot(hitBlock, existingNeighbor, p.tiltX);
+              targetX = bridge.x;
+              targetY = bridge.y;
+              targetZ = bridge.z;
+              targetRotY = bridge.rotY;
+            } else {
+              // Snap seamlessly edge-to-edge along tangent!
+              const spacing = BLOCK_UNIT.width * 0.96;
+              const curveStep = me.carrying.shape === 'curved' ? side * -0.4 : 0;
+              const midRot = hitBlock.rotY + curveStep * 0.5;
+              targetX = hitBlock.x + Math.cos(midRot) * spacing * side;
+              targetZ = hitBlock.z - Math.sin(midRot) * spacing * side;
+              targetY = hitBlock.y;
+              targetRotY = hitBlock.rotY + curveStep;
+            }
           } else {
-            // Tapped FRONT or BACK face -> snap neatly in front/behind!
+            // Tapped FRONT or BACK face -> snap neatly in front/behind (or bridge if occupied)!
             const dir = nzNorm >= 0 ? 1 : -1;
-            targetX = hitBlock.x + Math.sin(hitBlock.rotY) * BLOCK_UNIT.depth * 0.98 * dir;
-            targetZ = hitBlock.z + Math.cos(hitBlock.rotY) * BLOCK_UNIT.depth * 0.98 * dir;
-            targetY = hitBlock.y;
-            targetRotY = hitBlock.rotY;
+            const adjX = hitBlock.x + Math.sin(hitBlock.rotY) * BLOCK_UNIT.depth * 0.98 * dir;
+            const adjZ = hitBlock.z + Math.cos(hitBlock.rotY) * BLOCK_UNIT.depth * 0.98 * dir;
+            const blocker = placedBlocksRef.current.find(
+              (pb) =>
+                pb.id !== hitBlock!.id &&
+                Math.abs(pb.y - hitBlock!.y) < 0.25 &&
+                Math.hypot(pb.x - adjX, pb.z - adjZ) < 0.45
+            );
+            if (blocker) {
+              const bridge = computeBridgeSpot(hitBlock, blocker, p.tiltX);
+              targetX = bridge.x;
+              targetY = bridge.y;
+              targetZ = bridge.z;
+              targetRotY = bridge.rotY;
+            } else {
+              targetX = adjX;
+              targetZ = adjZ;
+              targetY = hitBlock.y;
+              targetRotY = hitBlock.rotY;
+            }
           }
           didTarget = true;
         } else if (rc.ray.intersectPlane(groundPlaneRef.current, tempHitRef.current)) {
@@ -646,8 +763,8 @@ export const GameController: React.FC = () => {
           // Double-tap on the SAME already-pinned ghost spot -> immediately place the block!
           const sameSpot =
             p.pinned &&
-            Math.hypot(targetX - p.previewX, targetZ - p.previewZ) < 0.45 &&
-            Math.abs(targetY - p.previewY) < 0.35;
+            Math.hypot(targetX - p.previewX, targetZ - p.previewZ) < 0.36 &&
+            Math.abs(targetY - p.previewY) < 0.3;
 
           if (sameSpot) {
             placeBlockAtPreview();
@@ -668,14 +785,14 @@ export const GameController: React.FC = () => {
         p.pinned = false;
       }
 
-      if (p.pinned) {
+      if (p.pinned && me.carrying?.kind === 'snowblock') {
         const tiltLift = Math.abs(Math.sin(p.tiltX)) * (BLOCK_UNIT.depth * 0.44);
         p.previewX = p.pinnedX;
         p.previewY = Math.max(BLOCK_UNIT.height * 0.5 + tiltLift, p.pinnedY + p.heightOffset);
         p.previewZ = p.pinnedZ;
         p.previewRotY = p.pinnedRotY + p.rotOffset;
         p.previewTiltX = p.tiltX;
-      } else {
+      } else if (me.carrying?.kind === 'snowblock') {
         // Default helpful follow preview right in front of player until they tap any spot/face!
         const dist = p.reachDist || 1.85;
         let gx = nx + Math.sin(nRotY) * dist;
@@ -685,7 +802,7 @@ export const GameController: React.FC = () => {
         let snapped = false;
 
         if (p.snapAssist && placedBlocksRef.current.length > 0) {
-          let nearest = null as (typeof placedBlocksRef.current)[number] | null;
+          let nearest: PlacedSnowBlock | null = null;
           let nearestDist = 1.45;
           for (const pb of placedBlocksRef.current) {
             const hd = Math.hypot(pb.x - gx, pb.z - gz);
@@ -696,7 +813,26 @@ export const GameController: React.FC = () => {
           }
 
           if (nearest) {
-            if (nearestDist < 0.62) {
+            // Check if aiming right over the seam between `nearest` and its left/right neighbor -> 2nd-floor bridge snap!
+            const leftNb = findSideNeighbor(nearest, -1, placedBlocksRef.current);
+            const rightNb = findSideNeighbor(nearest, 1, placedBlocksRef.current);
+            let bestBridge: { spot: ReturnType<typeof computeBridgeSpot>; d: number } | null = null;
+            for (const nb of [leftNb, rightNb]) {
+              if (!nb) continue;
+              const spot = computeBridgeSpot(nearest, nb, p.tiltX);
+              const d = Math.hypot(spot.x - gx, spot.z - gz);
+              if (d < 0.54 && (!bestBridge || d < bestBridge.d)) {
+                bestBridge = { spot, d };
+              }
+            }
+
+            if (bestBridge && (bestBridge.d < nearestDist || bestBridge.d < 0.42)) {
+              gx = bestBridge.spot.x;
+              gz = bestBridge.spot.z;
+              gy = bestBridge.spot.y + p.heightOffset;
+              rotY = bestBridge.spot.rotY + p.rotOffset;
+              snapped = true;
+            } else if (nearestDist < 0.48) {
               const inwardStep = p.tiltX > 0.15 ? Math.sin(p.tiltX) * 0.24 : 0;
               const normX = -Math.sin(nearest.rotY);
               const normZ = -Math.cos(nearest.rotY);
@@ -710,15 +846,25 @@ export const GameController: React.FC = () => {
               const tanZ = -Math.sin(nearest.rotY);
               const relX = gx - nearest.x;
               const relZ = gz - nearest.z;
-              const side = relX * tanX + relZ * tanZ >= 0 ? 1 : -1;
-              const spacing = BLOCK_UNIT.width * 0.96;
-              const curveStep = me.carrying.shape === 'curved' ? side * -0.4 : 0;
-              const midRot = nearest.rotY + curveStep * 0.5;
-              gx = nearest.x + Math.cos(midRot) * spacing * side;
-              gz = nearest.z - Math.sin(midRot) * spacing * side;
-              gy = nearest.y + p.heightOffset;
-              rotY = nearest.rotY + curveStep + p.rotOffset;
-              snapped = true;
+              const side: 1 | -1 = relX * tanX + relZ * tanZ >= 0 ? 1 : -1;
+              const sideNeighbor = side > 0 ? rightNb : leftNb;
+              if (sideNeighbor) {
+                const spot = computeBridgeSpot(nearest, sideNeighbor, p.tiltX);
+                gx = spot.x;
+                gz = spot.z;
+                gy = spot.y + p.heightOffset;
+                rotY = spot.rotY + p.rotOffset;
+                snapped = true;
+              } else {
+                const spacing = BLOCK_UNIT.width * 0.96;
+                const curveStep = me.carrying.shape === 'curved' ? side * -0.4 : 0;
+                const midRot = nearest.rotY + curveStep * 0.5;
+                gx = nearest.x + Math.cos(midRot) * spacing * side;
+                gz = nearest.z - Math.sin(midRot) * spacing * side;
+                gy = nearest.y + p.heightOffset;
+                rotY = nearest.rotY + curveStep + p.rotOffset;
+                snapped = true;
+              }
             }
           }
         }
@@ -726,7 +872,13 @@ export const GameController: React.FC = () => {
         if (!snapped) {
           let supportTopY = 0;
           for (const pb of placedBlocksRef.current) {
-            if (Math.hypot(pb.x - gx, pb.z - gz) < 0.72) {
+            const dx = gx - pb.x;
+            const dz = gz - pb.z;
+            const cosR = Math.cos(-pb.rotY);
+            const sinR = Math.sin(-pb.rotY);
+            const lx = dx * cosR - dz * sinR;
+            const lz = dx * sinR + dz * cosR;
+            if (Math.abs(lx) < BLOCK_UNIT.width * 0.68 && Math.abs(lz) < BLOCK_UNIT.depth * 0.78) {
               const topY = pb.y + BLOCK_UNIT.height * 0.5;
               if (topY > supportTopY) supportTopY = topY;
             }

@@ -13,6 +13,12 @@ const __dirname = path.dirname(__filename);
 const BASE_PATH = '/snowtown';
 const MAX_OPEN_PLAYERS = 30;
 const OPEN_ROOM_CODE = 'OPEN';
+const MAX_PLACED_BLOCKS = 450;
+const MAX_SNOWMEN = 45;
+const MAX_SNOW_BLOCKS = 60;
+const MAX_DRAW_DOTS = 600;
+
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 const app = express();
 app.set('trust proxy', true);
@@ -268,6 +274,8 @@ const io = new Server(server, {
   cors: { origin: '*' },
   pingInterval: 25000,
   pingTimeout: 60000,
+  perMessageDeflate: false,
+  maxHttpBufferSize: 1e5,
 });
 
 // Support BOTH Traefik-stripped (/socket.io) AND unstripped (/snowtown/socket.io) identically!
@@ -486,18 +494,27 @@ io.on('connection', (socket) => {
   });
 
   socket.on('player:move', (data) => {
-    if (!currentCode) return;
+    if (!currentCode || !data) return;
     const room = rooms.get(currentCode);
     const p = room?.players[socket.id];
     if (!p) return;
-    p.x = data.x;
-    p.y = data.y;
-    p.z = data.z;
-    p.rotY = data.rotY;
-    p.speed = data.speed;
-    p.pushingSnowballId = data.pushingSnowballId;
-    p.sitting = Boolean(data.sitting);
-    socket.to(currentCode).emit('player:moved', { id: socket.id, ...data });
+    const compact = {
+      x: round2(data.x),
+      y: round2(data.y),
+      z: round2(data.z),
+      rotY: round2(data.rotY),
+      speed: round2(data.speed),
+      pushingSnowballId: data.pushingSnowballId || null,
+      sitting: Boolean(data.sitting),
+    };
+    p.x = compact.x;
+    p.y = compact.y;
+    p.z = compact.z;
+    p.rotY = compact.rotY;
+    p.speed = compact.speed;
+    p.pushingSnowballId = compact.pushingSnowballId;
+    p.sitting = compact.sitting;
+    socket.to(currentCode).emit('player:moved', { id: socket.id, ...compact });
   });
 
   socket.on('player:carry', ({ carrying }) => {
@@ -574,6 +591,9 @@ io.on('connection', (socket) => {
     io.to(currentCode).emit('snowball:removed', { id: ballId });
     if (Array.isArray(blocks) && blocks.length > 0) {
       room.snowBlocks.push(...blocks);
+      if (room.snowBlocks.length > MAX_SNOW_BLOCKS) {
+        room.snowBlocks = room.snowBlocks.slice(-MAX_SNOW_BLOCKS);
+      }
       io.to(currentCode).emit('blocks:synced', room.snowBlocks);
     }
   });
@@ -610,6 +630,10 @@ io.on('connection', (socket) => {
       room.snowballs = room.snowballs.filter((b) => b.id !== bid);
       io.to(currentCode).emit('snowball:removed', { id: bid });
     }
+    if (room.snowmen.length >= MAX_SNOWMEN) {
+      const oldestSm = room.snowmen.shift();
+      if (oldestSm) io.to(currentCode).emit('snowman:removed', { id: oldestSm.id });
+    }
     room.snowmen.push(snowman);
     io.to(currentCode).emit('snowman:created', snowman);
   });
@@ -626,6 +650,10 @@ io.on('connection', (socket) => {
     if (!currentCode) return;
     const room = rooms.get(currentCode);
     if (!room) return;
+    if (room.placedBlocks.length >= MAX_PLACED_BLOCKS) {
+      const oldestPb = room.placedBlocks.shift();
+      if (oldestPb) io.to(currentCode).emit('placedBlock:removed', { id: oldestPb.id });
+    }
     room.placedBlocks.push(pb);
     io.to(currentCode).emit('placedBlock:added', pb);
   });
@@ -694,7 +722,7 @@ io.on('connection', (socket) => {
     if (!room) return;
     if (!room.drawDots) room.drawDots = [];
     room.drawDots.push(dot);
-    if (room.drawDots.length > 600) room.drawDots.shift();
+    if (room.drawDots.length > MAX_DRAW_DOTS) room.drawDots.shift();
     socket.to(currentCode).emit('snowdraw:dot', dot);
   });
 

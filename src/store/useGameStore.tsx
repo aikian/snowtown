@@ -142,6 +142,7 @@ interface GameContextValue {
   cycleTiltQuick: () => void;
   adjustHeightPlacement: (deltaMeters: number) => void;
   adjustReachPlacement: (deltaMeters: number) => void;
+  nudgePlacementSide: (halfSteps: number) => void;
   toggleSnapAssist: () => void;
   resetPlacementAngles: () => void;
   changeHeldBlockShape: (shape: BlockShape) => void;
@@ -1258,6 +1259,25 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setPlacementUI((prev) => ({ ...prev, reachDist: nextR }));
   }, []);
 
+  // Shift preview half a block left/right along the block's own tangent for effortless brickwork staggering!
+  const nudgePlacementSide = useCallback((halfSteps: number) => {
+    sound.unlock();
+    sound.playUiTick(halfSteps > 0 ? 700 : 560);
+    hapticTap(8);
+    const p = placementRef.current;
+    if (!p.pinned) {
+      p.pinned = true;
+      p.pinnedX = p.previewX;
+      p.pinnedY = Math.max(BLOCK_UNIT.height * 0.5, p.previewY - p.heightOffset);
+      p.pinnedZ = p.previewZ;
+      p.pinnedRotY = p.previewRotY - p.rotOffset;
+    }
+    const rot = p.pinnedRotY + p.rotOffset;
+    const step = halfSteps * (BLOCK_UNIT.width * 0.5);
+    p.pinnedX += Math.cos(rot) * step;
+    p.pinnedZ -= Math.sin(rot) * step;
+  }, []);
+
   const toggleSnapAssist = useCallback(() => {
     sound.playUiTick(placementRef.current.snapAssist ? 480 : 760);
     hapticTap(10);
@@ -1363,7 +1383,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       pushToast({
         speaker: '블록 주머니',
         title: `${BLOCK_SHAPE_META[shape].name} ${count}개 조각 완료!`,
-        subtitle: '원하는 바닥이나 블록 면을 터치해 바로 연속 설치하세요!',
+        subtitle: '블록 위나 두 블록 사이를 터치하면 2층 엇갈려 쌓기도 돼요!',
         accent: '#3ec495',
       });
     },
@@ -1942,6 +1962,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         cycleTiltQuick,
         adjustHeightPlacement,
         adjustReachPlacement,
+        nudgePlacementSide,
         toggleSnapAssist,
         resetPlacementAngles,
         changeHeldBlockShape,

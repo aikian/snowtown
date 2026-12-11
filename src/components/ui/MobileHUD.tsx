@@ -59,6 +59,7 @@ export const MobileHUD: React.FC = () => {
     setTiltPreset,
     cycleTiltQuick,
     adjustHeightPlacement,
+    nudgePlacementSide,
     toggleSnapAssist,
     resetPlacementAngles,
     changeHeldBlockShape,
@@ -497,6 +498,26 @@ export const MobileHUD: React.FC = () => {
                       onClick={() => setTiltPreset(50)}
                     >
                       50°
+                    </button>
+                  </div>
+                </div>
+
+                <div className="ac-diy-mini-grp">
+                  <span className="ac-mini-lbl">엇갈림</span>
+                  <div className="ac-ctrl-pair">
+                    <button
+                      type="button"
+                      onClick={() => nudgePlacementSide(-1)}
+                      title="왼쪽으로 반 칸 이동"
+                    >
+                      ◀ ½
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => nudgePlacementSide(1)}
+                      title="오른쪽으로 반 칸 이동"
+                    >
+                      ½ ▶
                     </button>
                   </div>
                 </div>

@@ -90,13 +90,13 @@ export interface HighwayBillboardSpec {
   imageUrl?: string;
 }
 
-// 1 Live Snowman TOP 5 LED Scoreboard + 3 Giant Highway-Style Ad Billboards!
+// 1 Giant Live Snowman TOP 5 LED Jumbotron + 3 Giant Perimeter Highway Billboards!
 export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
   {
     id: 'billboard-ranking',
-    x: 10.8,
-    z: -15.5,
-    rotY: -0.52,
+    x: 11.5,
+    z: -34.0,
+    rotY: -0.33,
     kind: 'leaderboard',
     badge: 'LIVE RANKING',
     headline: '눈사람 크기 TOP 5',
@@ -109,9 +109,9 @@ export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
   },
   {
     id: 'billboard-nw',
-    x: -18.5,
-    z: -15.0,
-    rotY: 0.68,
+    x: -28.0,
+    z: -23.5,
+    rotY: 0.87,
     kind: 'ad',
     badge: 'WINTER PLAY · 24H',
     headline: '스노우타운 겨울 광장',
@@ -124,9 +124,9 @@ export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
   },
   {
     id: 'billboard-sw',
-    x: -16.5,
-    z: 19.5,
-    rotY: 2.52,
+    x: -27.5,
+    z: 26.5,
+    rotY: 2.34,
     kind: 'ad',
     badge: 'SNOWBALL FIGHT',
     headline: '한판 붙자! 눈싸움 존',
@@ -139,9 +139,9 @@ export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
   },
   {
     id: 'billboard-se',
-    x: 21.5,
-    z: 7.5,
-    rotY: -1.85,
+    x: 33.5,
+    z: 12.5,
+    rotY: -1.93,
     kind: 'ad',
     badge: 'IGLOO BUILDER',
     headline: '내 맘대로 이글루 짓기',
@@ -154,7 +154,7 @@ export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
   },
 ];
 
-// Lighter, airier pine & cedar groves — open snow meadows for giant snowmen, igloos & billboard sightlines!
+// Lighter, airier pine & cedar groves — open snow meadows for giant snowmen, igloos & perimeter billboard sightlines!
 export const TREES: TreeObstacle[] = (() => {
   const list: TreeObstacle[] = [];
   // Outer forest ring (reduced from 34 -> 14 for spacious horizon views)
@@ -172,16 +172,16 @@ export const TREES: TreeObstacle[] = (() => {
     });
   }
 
-  // Selective scenic accent trees (reduced from 22 -> 8 so meadows stay wide & uncluttered)
+  // Selective scenic accent trees positioned cleanly clear of all 4 giant perimeter billboards
   const accents: Array<[number, number, number, 'pine' | 'cedar']> = [
-    [-19, -25, 1.18, 'pine'],
-    [2, -29, 1.15, 'cedar'],
-    [31, -18, 1.15, 'pine'],
-    [31, 18, 1.2, 'cedar'],
-    [10, 30, 1.12, 'pine'],
-    [-25, 25, 1.2, 'pine'],
-    [-34, 3, 1.15, 'cedar'],
-    [-31, -15, 1.1, 'pine'],
+    [-16, -34, 1.18, 'pine'],
+    [-4, -32, 1.15, 'cedar'],
+    [32, -18, 1.15, 'pine'],
+    [25, 28, 1.2, 'cedar'],
+    [10, 32, 1.12, 'pine'],
+    [-14, 34, 1.2, 'pine'],
+    [-35, 3, 1.15, 'cedar'],
+    [-34, -12, 1.1, 'pine'],
   ];
 
   accents.forEach(([x, z, scale, variant], i) => {
