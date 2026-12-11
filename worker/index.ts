@@ -13,15 +13,15 @@ export interface Env {
 
 const BASE_PATH = '/snowtown';
 const OPEN_ROOM_CODE = 'OPEN';
-const MAX_OPEN_PLAYERS = 30;
+const MAX_OPEN_PLAYERS = 100;
 const MAX_SOCKETS_PER_IP = 6;
 const MAX_MSG_BYTES = 4096;
 const MAX_MSGS_PER_SEC = 28;
-const WORLD_BOUND = 78;
-const MAX_PLACED_BLOCKS = 450;
-const MAX_SNOWMEN = 45;
-const MAX_SNOWBALLS = 36;
-const MAX_SNOW_BLOCKS = 60;
+const WORLD_BOUND = 115;
+const MAX_PLACED_BLOCKS = 600;
+const MAX_SNOWMEN = 70;
+const MAX_SNOWBALLS = 60;
+const MAX_SNOW_BLOCKS = 80;
 const MAX_DRAW_DOTS = 1800;
 
 const ALLOWED_ORIGINS = [

@@ -262,7 +262,8 @@ export const MobileHUD: React.FC = () => {
       const dx = e.clientX - prev.x;
       const dy = e.clientY - prev.y;
       cameraYawRef.current -= dx * 0.0072;
-      cameraPitchRef.current = Math.max(0.1, Math.min(1.32, cameraPitchRef.current + dy * 0.0058));
+      // Full upward sky-gazing range (-0.58 rad looks high into the sky at the cruising blimp & aurora!)
+      cameraPitchRef.current = Math.max(-0.58, Math.min(1.32, cameraPitchRef.current + dy * 0.0062));
     } else if (camPointers.current.size === 2) {
       camPointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const pts = Array.from(camPointers.current.values());

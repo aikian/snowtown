@@ -330,26 +330,26 @@ const GradientSkyDome: React.FC<{
 
   useEffect(() => () => skyTex.dispose(), [skyTex]);
 
-  // Project celestial sun/moon onto expanded sky dome radius
+  // Project celestial sun/moon onto colossal sky dome radius
   const orbPos = useMemo(() => {
-    const v = new THREE.Vector3(...sunPos).normalize().multiplyScalar(185);
-    return [v.x, Math.max(24, v.y), v.z] as [number, number, number];
+    const v = new THREE.Vector3(...sunPos).normalize().multiplyScalar(270);
+    return [v.x, Math.max(32, v.y), v.z] as [number, number, number];
   }, [sunPos]);
 
   return (
     <group>
       <mesh frustumCulled={false}>
-        <sphereGeometry args={[218, 32, 24]} />
+        <sphereGeometry args={[320, 32, 24]} />
         <meshBasicMaterial map={skyTex} side={THREE.BackSide} fog={false} depthWrite={false} />
       </mesh>
       {/* Glowing Sun / Moon orb visible when pitching camera up toward the sky */}
       <group position={orbPos}>
         <mesh>
-          <sphereGeometry args={[6.2, 20, 16]} />
+          <sphereGeometry args={[8.4, 20, 16]} />
           <meshBasicMaterial color={celestialColor} fog={false} />
         </mesh>
         <mesh>
-          <sphereGeometry args={[11.6, 16, 12]} />
+          <sphereGeometry args={[15.5, 16, 12]} />
           <meshBasicMaterial
             color={celestialColor}
             transparent
@@ -380,7 +380,7 @@ const StarField: React.FC<{ opacity: number }> = ({ opacity }) => {
       for (let i = 0; i < spec.count; i++) {
         const theta = Math.random() * Math.PI * 2;
         const elev = 0.14 + Math.random() * (Math.PI * 0.46); // Confined cleanly above horizon
-        const r = 195;
+        const r = 285;
         positions[i * 3] = Math.cos(elev) * Math.cos(theta) * r;
         positions[i * 3 + 1] = Math.sin(elev) * r;
         positions[i * 3 + 2] = Math.cos(elev) * Math.sin(theta) * r;
@@ -441,9 +441,9 @@ const AuroraRibbons: React.FC<{ opacity: number }> = ({ opacity }) => {
   if (opacity <= 0.03) return null;
 
   return (
-    <group position={[0, 56, -112]} rotation={[0.16, 0.08, 0.04]}>
+    <group position={[0, 74, -155]} rotation={[0.16, 0.08, 0.04]}>
       <mesh frustumCulled={false}>
-        <planeGeometry args={[210, 36, 48, 8]} />
+        <planeGeometry args={[290, 48, 48, 8]} />
         <shaderMaterial
           ref={matRef}
           uniforms={uniforms}
@@ -954,7 +954,7 @@ const HighwayBillboard: React.FC<{
   const screenEmissive = 0.34 + lampGlow * 0.68;
 
   return (
-    <group position={[spec.x, 0, spec.z]} rotation={[0, spec.rotY, 0]} scale={1.52}>
+    <group position={[spec.x, 0, spec.z]} rotation={[0, spec.rotY, 0]} scale={1.68}>
       {/* Concrete highway foundation & snow skirt (aligned under rear monopole) */}
       <mesh position={[0, 0.35, -0.32]} castShadow receiveShadow>
         <cylinderGeometry args={[0.78, 0.92, 0.7, 12]} />
@@ -1120,28 +1120,13 @@ const TetheredSkyAdBalloon: React.FC<{ spec: SkyAdBalloonSpec; lampGlow: number 
     floatRef.current.rotation.z = Math.sin(t * 0.55 + phase) * 0.045;
   });
 
-  const bannerH = 7.4;
-  const bannerW = 4.9;
-  const emissiveStrength = 0.26 + lampGlow * 0.65;
+  const bannerH = 9.2;
+  const bannerW = 6.1;
+  const emissiveStrength = 0.28 + lampGlow * 0.65;
 
   return (
     <group position={[spec.x, 0, spec.z]}>
-      {/* Snow-dusted ground mooring anchor pedestal */}
-      <mesh position={[0, 0.35, 0]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.62, 0.85, 0.7, 12]} />
-        <meshStandardMaterial color="#6e7c91" roughness={0.78} />
-      </mesh>
-      <mesh position={[0, 0.74, 0]}>
-        <cylinderGeometry args={[0.68, 0.7, 0.14, 12]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.86} />
-      </mesh>
-      {/* Taut vertical mooring tether cable up to the balloon */}
-      <mesh position={[0, spec.altitude * 0.5, 0]}>
-        <cylinderGeometry args={[0.045, 0.045, spec.altitude, 6]} />
-        <meshBasicMaterial color="#d8e6f5" transparent opacity={0.72} />
-      </mesh>
-
-      {/* Swaying Floating Air Balloon + Hanging Vertical Ad Banner */}
+      {/* Free-Floating Sky Festival Air Balloon + Hanging Vertical Ad Banner (no ground cable!) */}
       <group ref={floatRef} position={[0, spec.altitude, 0]}>
         {/* Giant striped hot-air/festival balloon envelope */}
         <mesh scale={[1, 1.12, 1]}>
@@ -1479,24 +1464,24 @@ const CampfireGarlandLights: React.FC<{ lampGlow: number }> = ({ lampGlow }) => 
   );
 };
 
-// Layered 12-Peak Stylized Alpine Horizon surrounding the expanded 78m perimeter!
+// Layered 12-Peak Stylized Alpine Horizon surrounding the colossal 115m 100-player perimeter!
 const DistantMountains: React.FC<{ hillColor: string; peakColor: string }> = ({
   hillColor,
   peakColor,
 }) => {
   const peaks = useMemo(
     () => [
-      { x: -112, z: -88, r: 42, h: 46 },
-      { x: -52, z: -126, r: 50, h: 56 },
-      { x: 16, z: -132, r: 48, h: 52 },
-      { x: 82, z: -104, r: 44, h: 48 },
-      { x: 124, z: -40, r: 42, h: 44 },
-      { x: 120, z: 38, r: 44, h: 42 },
-      { x: 80, z: 104, r: 44, h: 44 },
-      { x: 10, z: 130, r: 50, h: 50 },
-      { x: -64, z: 118, r: 46, h: 46 },
-      { x: -118, z: 64, r: 44, h: 44 },
-      { x: -130, z: -10, r: 48, h: 48 },
+      { x: -165, z: -130, r: 58, h: 64 },
+      { x: -78, z: -186, r: 68, h: 76 },
+      { x: 24, z: -195, r: 66, h: 72 },
+      { x: 122, z: -154, r: 60, h: 66 },
+      { x: 184, z: -60, r: 58, h: 60 },
+      { x: 178, z: 56, r: 60, h: 58 },
+      { x: 118, z: 154, r: 60, h: 62 },
+      { x: 16, z: 192, r: 68, h: 70 },
+      { x: -94, z: 174, r: 64, h: 64 },
+      { x: -174, z: 94, r: 60, h: 60 },
+      { x: -192, z: -14, r: 66, h: 66 },
     ],
     []
   );
@@ -1541,7 +1526,7 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
   return (
     <group>
       <color attach="background" args={[solar.fog]} />
-      <fog attach="fog" args={[solar.fog, 84, 235]} />
+      <fog attach="fog" args={[solar.fog, 118, 330]} />
 
       {/* 6-Stop Real-Time Gradient Sky Dome + Sun/Moon + Stars + Aurora */}
       <GradientSkyDome
@@ -1562,20 +1547,20 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
         shadow-camera-near={4}
-        shadow-camera-far={180}
-        shadow-camera-left={-64}
-        shadow-camera-right={64}
-        shadow-camera-top={64}
-        shadow-camera-bottom={-64}
+        shadow-camera-far={220}
+        shadow-camera-left={-82}
+        shadow-camera-right={82}
+        shadow-camera-top={82}
+        shadow-camera-bottom={-82}
         shadow-normalBias={0.055}
         shadow-bias={-0.0004}
         shadow-radius={3.0}
       />
       <directionalLight position={rimPos} intensity={solar.rimIntensity} color={solar.rimColor} />
 
-      {/* Main Huge Sparkling Snow Island (radius 78m — 2.4x playable area!) */}
+      {/* Main Colossal 100-Player Sparkling Snow Island (radius 115m!) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-        <circleGeometry args={[ISLAND_RADIUS + 8, 84]} />
+        <circleGeometry args={[ISLAND_RADIUS + 10, 96]} />
         <meshStandardMaterial
           map={textures.snowAlbedo}
           bumpMap={textures.snowBump}
@@ -1587,7 +1572,7 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
 
       {/* Outer winter plain & 360-degree snowy alpine peaks */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.1, 0]}>
-        <ringGeometry args={[ISLAND_RADIUS + 6, 210, 64]} />
+        <ringGeometry args={[ISLAND_RADIUS + 8, 305, 72]} />
         <meshStandardMaterial color={solar.hillColor} roughness={0.98} />
       </mesh>
       <DistantMountains hillColor={solar.hillColor} peakColor={solar.peakColor} />

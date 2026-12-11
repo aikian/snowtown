@@ -12,7 +12,6 @@ import {
   ISLAND_RADIUS,
   PROP_META,
   ROCKS,
-  SKY_AD_BALLOONS,
   TREES,
 } from '../../utils/worldData';
 import { BLOCK_SHAPE_META, BLOCK_UNIT, CARVE_MIN_RADIUS, getBlocksFromSnowballRadius } from '../../utils/blockShapes';
@@ -312,8 +311,7 @@ export const GameController: React.FC = () => {
     resolveCircle(CAMPFIRE_POS.x, CAMPFIRE_POS.z, CAMPFIRE_POS.radius);
     resolveCircle(FESTIVAL_TREE_POS.x, FESTIVAL_TREE_POS.z, FESTIVAL_TREE_POS.radius);
     for (const c of COTTAGES) resolveCircle(c.x, c.z, c.radius);
-    for (const bb of HIGHWAY_BILLBOARDS) resolveCircle(bb.x, bb.z, 1.35);
-    for (const b of SKY_AD_BALLOONS) resolveCircle(b.x, b.z, 0.9);
+    for (const bb of HIGHWAY_BILLBOARDS) resolveCircle(bb.x, bb.z, 1.5);
     for (const t of TREES) resolveCircle(t.x, t.z, t.radius);
     for (const r of ROCKS) resolveCircle(r.x, r.z, r.radius);
     for (const sm of snowmenRef.current) {
@@ -514,7 +512,7 @@ export const GameController: React.FC = () => {
             tb.y <= p.y + 1.95
           ) {
             emitSnowVfx(tb.x, tb.y, tb.z, 'splat');
-            if (tb.fromId === me.id) {
+            if (tb.fromId === me.id || tb.fromId.startsWith('npc-')) {
               reportSnowballHit({
                 targetId: p.id,
                 fromId: tb.fromId,
@@ -957,21 +955,28 @@ export const GameController: React.FC = () => {
 
     syncLocalPlayerTransform(nx, playerYRef.current, nz, nRotY, moveSpeed, pushingId);
 
-    // 6. Smooth Free 3D Orbit Camera (Horizontal Yaw + Vertical Pitch + Pinch Zoom)
+    // 6. Smooth Free 3D Orbit Camera — full upward sky tilt (-0.58..1.32 rad) so players can look right up at the sky blimp, balloons & aurora!
     const zoom = cameraZoomRef.current;
-    const pitch = THREE.MathUtils.clamp(cameraPitchRef.current, 0.1, 1.32);
+    const pitch = THREE.MathUtils.clamp(cameraPitchRef.current, -0.58, 1.32);
     cameraPitchRef.current = pitch;
     const orbitRadius = 13.6 * zoom;
-    const horizDist = Math.cos(pitch) * orbitRadius;
-    const vertHeight = Math.sin(pitch) * orbitRadius + 1.15;
+    const effPitch = Math.max(0.06, pitch);
+    const horizDist = Math.cos(effPitch) * orbitRadius;
+    const vertHeight = Math.sin(effPitch) * orbitRadius + 1.15;
     const desiredCamPos = new THREE.Vector3(
       nx + Math.sin(yaw) * horizDist,
-      Math.max(0.85, vertHeight + playerYRef.current * 0.35),
+      Math.max(1.05, vertHeight + playerYRef.current * 0.35),
       nz + Math.cos(yaw) * horizDist
     );
-    // Raise gaze gently at very low pitch angles so players can admire giant snowmen & aurora sky!
-    const lowAngleSkyLift = Math.max(0, 0.42 - pitch) * 2.4;
-    const desiredLook = new THREE.Vector3(nx, 1.2 + lowAngleSkyLift + playerYRef.current * 0.35, nz);
+    // When pitching below horizontal (pitch < 0.32), keep camera safely above snow while aiming gaze smoothly UP into the sky!
+    const upwardTilt = Math.max(0, 0.32 - pitch);
+    const skyGazeLift = upwardTilt * upwardTilt * 14.5 + upwardTilt * 7.8;
+    const lookAheadDist = upwardTilt * 9.0;
+    const desiredLook = new THREE.Vector3(
+      nx - Math.sin(yaw) * lookAheadDist,
+      1.2 + skyGazeLift + playerYRef.current * 0.35,
+      nz - Math.cos(yaw) * lookAheadDist
+    );
 
     camPosRef.current.lerp(desiredCamPos, 1 - Math.exp(-8.5 * dt));
     camLookRef.current.lerp(desiredLook, 1 - Math.exp(-10.5 * dt));

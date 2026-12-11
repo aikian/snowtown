@@ -49,44 +49,26 @@ export const LobbyOverlay: React.FC = () => {
   );
 
   const [receivedInvite, setReceivedInvite] = useState<InviteInfo | null>(null);
-  const [serverStats, setServerStats] = useState<{
+  const [serverStats] = useState<{
     online: number;
     max: number;
     queue: number;
     networkPlayers: number;
-  }>({ online: 0, max: 30, queue: 0, networkPlayers: 0 });
+  }>({ online: 0, max: 100, queue: 0, networkPlayers: 0 });
 
   useEffect(() => {
-    const apiBase = getApiBase();
-    const fetchStatus = () => {
-      fetch(`${apiBase}/api/status`)
-        .then((r) => r.json())
-        .then((d) => {
-          if (d && d.ok) {
-            setServerStats({
-              online: d.onlineServerPlayers ?? 0,
-              max: d.maxServerPlayers ?? 30,
-              queue: d.queueLength ?? 0,
-              networkPlayers: d.networkPlayers ?? 0,
-            });
-          }
-        })
-        .catch(() => {});
-    };
-    fetchStatus();
-    const id = window.setInterval(fetchStatus, 8000);
-
+    // Zero-cost Lobby: NEVER poll /api/status on the lobby so viral Threads/SNS visitors burn 0 Worker quota!
+    // Only fetch invite metadata when someone opens a direct ?invite= link.
     const params = new URLSearchParams(window.location.search);
     const inv = params.get('invite');
     if (inv) {
+      const apiBase = getApiBase();
       const cleanInv = inv.trim().toUpperCase();
       fetch(`${apiBase}/api/invite/${encodeURIComponent(cleanInv)}`)
         .then((r) => r.json())
         .then((info: InviteInfo) => setReceivedInvite(info))
         .catch(() => {});
     }
-
-    return () => clearInterval(id);
   }, []);
 
   const appearance = { hatStyle, hatColor, scarfColor, coatColor, skinColor };

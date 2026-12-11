@@ -228,7 +228,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [inviteToken, setInviteToken] = useState('');
   const [hostName, setHostName] = useState('');
   const [onlineServerPlayers, setOnlineServerPlayers] = useState(0);
-  const [maxServerPlayers, setMaxServerPlayers] = useState(30);
+  const [maxServerPlayers, setMaxServerPlayers] = useState(100);
   const [queueState, setQueueState] = useState<QueueState | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [p2pCount, setP2pCount] = useState(0);
@@ -1285,14 +1285,38 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       z: number;
     }) => {
       const fromName = playersRef.current[payload.fromId]?.name || localPlayerRef.current.name;
-      if (isOnline && socketRef.current?.connected) {
+      const isNpcInvolved =
+        payload.targetId.startsWith('npc-') || payload.fromId.startsWith('npc-');
+      if (!isNpcInvolved && isOnline && socketRef.current?.connected) {
         socketRef.current.emit('snowball:hit', { ...payload, fromName });
       } else {
         const until = Date.now() + 2800;
         if (playersRef.current[payload.targetId]) {
           playersRef.current[payload.targetId].snowHitUntil = until;
         }
-        sound.playHitConfirm();
+        emitSnowVfx(payload.x, payload.y + 0.2, payload.z, 'merge');
+        if (payload.targetId === localPlayerRef.current.id) {
+          localPlayerRef.current.snowHitUntil = until;
+          const len = Math.hypot(payload.vx, payload.vz) || 1;
+          juiceRef.current.knockVx = (payload.vx / len) * 6.8;
+          juiceRef.current.knockVz = (payload.vz / len) * 6.8;
+          juiceRef.current.knockVy = 3.5;
+          juiceRef.current.trauma = Math.min(1, juiceRef.current.trauma + 0.42);
+          juiceRef.current.fovPunch = Math.min(8, juiceRef.current.fovPunch + 4.8);
+          juiceRef.current.squashY = 0.76;
+          setSnowHitFlashUntil(Date.now() + 2100);
+          sound.playPlayerHit();
+          hapticTap([28, 32, 55]);
+          pushToast({
+            speaker: '눈싸움!',
+            title: `${fromName}님의 눈덩이에 맞았어요!`,
+            accent: '#4db8e8',
+          });
+        } else {
+          sound.playHitConfirm();
+          juiceRef.current.trauma = Math.min(1, juiceRef.current.trauma + 0.14);
+          hapticTap([14, 18]);
+        }
       }
     },
     [isOnline]

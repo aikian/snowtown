@@ -11,6 +11,7 @@ import { WorldItemsLayer } from './WorldItems';
 import { GameController } from './GameController';
 import { SnowVfxSystem } from './SnowVfxSystem';
 import { SnowDrawingLayer } from './SnowDrawingLayer';
+import { ResidentNPCs } from './ResidentNPCs';
 
 export const GameScene: React.FC = () => {
   const {
@@ -32,7 +33,7 @@ export const GameScene: React.FC = () => {
     <Canvas
       shadows="percentage"
       dpr={[1, 1.75]}
-      camera={{ fov: 45, near: 0.25, far: 380, position: [0, 10, 17] }}
+      camera={{ fov: 45, near: 0.25, far: 540, position: [0, 10, 17] }}
       gl={{
         antialias: true,
         powerPreference: 'high-performance',
@@ -67,6 +68,9 @@ export const GameScene: React.FC = () => {
       {playerIds.map((pid) => (
         <PlayerAvatar key={pid} playerId={pid} isLocal={pid === myId} />
       ))}
+
+      {/* 4 Lively Autonomous Resident Winter Villager NPCs (0 server quota cost!) */}
+      <ResidentNPCs />
 
       <GameController />
     </Canvas>

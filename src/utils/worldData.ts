@@ -1,8 +1,8 @@
 import { HatStyle, PropType, WorldPropItem } from '../types/game';
 import type { AdArtworkTheme } from './festivalAdArt';
 
-// Massive expanded winter festival snow park (~2.4x playable area for 30+ co-op players!)
-export const ISLAND_RADIUS = 78;
+// Colossal 100-player winter festival snow park (radius 115m — over 5x original playable snow area!)
+export const ISLAND_RADIUS = 115;
 
 export interface TreeObstacle {
   id: string;
@@ -47,8 +47,8 @@ export interface FenceSegment {
 
 export const CAMPFIRE_POS = { x: 0, z: 0, radius: 1.3 };
 
-// Sparkling Giant Winter Festival Christmas Tree on the north plaza edge
-export const FESTIVAL_TREE_POS = { x: 0, z: -17.5, radius: 2.1 };
+// Sparkling Giant Winter Festival Christmas Tree tucked far in the northeast corner
+export const FESTIVAL_TREE_POS = { x: 74, z: -58, radius: 2.1 };
 
 // Expanded eastern frozen skating lake
 export const FROZEN_POND = {
@@ -127,9 +127,9 @@ export interface SkyAdBlimpSpec {
 export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
   {
     id: 'billboard-ranking',
-    x: 13.5,
-    z: -45.5,
-    rotY: -0.29,
+    x: 16.0,
+    z: -56.0,
+    rotY: -0.28,
     kind: 'leaderboard',
     badge: 'LIVE RANKING',
     headline: '눈사람 크기 TOP 5',
@@ -142,8 +142,8 @@ export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
   },
   {
     id: 'billboard-nw',
-    x: -38.0,
-    z: -31.0,
+    x: -48.0,
+    z: -39.0,
     rotY: 0.89,
     kind: 'ad',
     theme: 'igloo',
@@ -159,8 +159,8 @@ export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
   },
   {
     id: 'billboard-sw',
-    x: -36.5,
-    z: 34.5,
+    x: -46.0,
+    z: 44.0,
     rotY: 2.34,
     kind: 'ad',
     theme: 'snowball_fight',
@@ -176,8 +176,8 @@ export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
   },
   {
     id: 'billboard-se',
-    x: 44.0,
-    z: 17.5,
+    x: 54.0,
+    z: 22.0,
     rotY: -1.94,
     kind: 'ad',
     theme: 'snow_draw',
@@ -193,14 +193,14 @@ export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
   },
 ];
 
-// 4 Giant Tethered Festival Air Balloons floating high in the sky (customizable ad slots!)
+// 4 Free-Floating Giant Festival Air Balloons soaring high & far across the winter sky (no tether cables!)
 export const SKY_AD_BALLOONS: SkyAdBalloonSpec[] = [
   {
     id: 'balloon-nw',
-    x: -24.0,
-    z: -38.0,
-    altitude: 22.5,
-    radius: 4.1,
+    x: -44.0,
+    z: -66.0,
+    altitude: 31.0,
+    radius: 5.2,
     mainColor: '#ff6b7d',
     stripeColor: '#fff7e8',
     accentColor: '#ffe06b',
@@ -212,10 +212,10 @@ export const SKY_AD_BALLOONS: SkyAdBalloonSpec[] = [
   },
   {
     id: 'balloon-ne',
-    x: 37.5,
-    z: -29.0,
-    altitude: 24.0,
-    radius: 4.2,
+    x: 62.0,
+    z: -52.0,
+    altitude: 33.5,
+    radius: 5.4,
     mainColor: '#2ba5df',
     stripeColor: '#e8f8ff',
     accentColor: '#84f0ff',
@@ -227,10 +227,10 @@ export const SKY_AD_BALLOONS: SkyAdBalloonSpec[] = [
   },
   {
     id: 'balloon-se',
-    x: 34.0,
-    z: 34.0,
-    altitude: 23.0,
-    radius: 4.0,
+    x: 58.0,
+    z: 58.0,
+    altitude: 32.0,
+    radius: 5.2,
     mainColor: '#29b385',
     stripeColor: '#f2fff9',
     accentColor: '#ffe57a',
@@ -242,10 +242,10 @@ export const SKY_AD_BALLOONS: SkyAdBalloonSpec[] = [
   },
   {
     id: 'balloon-sw',
-    x: -36.0,
-    z: 10.5,
-    altitude: 21.5,
-    radius: 4.0,
+    x: -64.0,
+    z: 22.0,
+    altitude: 30.0,
+    radius: 5.1,
     mainColor: '#7b5ce0',
     stripeColor: '#f5f0ff',
     accentColor: '#ff9ec2',
@@ -257,46 +257,48 @@ export const SKY_AD_BALLOONS: SkyAdBalloonSpec[] = [
   },
 ];
 
-// 1 Slow-Cruising Giant Festival Sky Blimp circling high above the snow park!
+// 1 Slow-Cruising Giant Festival Sky Blimp circling overhead (easily visible when pitching camera upward!)
 export const SKY_AD_BLIMP: SkyAdBlimpSpec = {
-  altitude: 34,
-  orbitRadius: 42,
-  speed: 0.055,
+  altitude: 27,
+  orbitRadius: 46,
+  speed: 0.06,
   headline: '☃️ 스노우타운 겨울 축제',
   subline: '눈사람 1위 · 협동 이글루 · 눈싸움 · 눈밭 그림까지!',
   accent: '#ffe06b',
   imageUrl: '/snowtown/ads/blimp-banner.jpg',
 };
 
-// Spacious alpine pine & cedar groves framing the giant 78m festival snow park
+// Spacious alpine pine & cedar groves framing the colossal 115m 100-player festival snow park
 export const TREES: TreeObstacle[] = (() => {
   const list: TreeObstacle[] = [];
-  const outerCount = 18;
+  const outerCount = 24;
   for (let i = 0; i < outerCount; i++) {
-    const a = (i / outerCount) * Math.PI * 2 + (i % 2) * 0.07;
-    const r = 68.5 + ((i * 7) % 4) * 1.4;
+    const a = (i / outerCount) * Math.PI * 2 + (i % 2) * 0.06;
+    const r = 102.0 + ((i * 7) % 4) * 1.8;
     list.push({
       id: `to-${i}`,
       x: Math.cos(a) * r,
       z: Math.sin(a) * r,
-      scale: 1.2 + ((i * 13) % 4) * 0.14,
-      radius: 1.15,
+      scale: 1.3 + ((i * 13) % 4) * 0.15,
+      radius: 1.25,
       variant: i % 3 === 0 ? 'cedar' : 'pine',
     });
   }
 
-  // Selective scenic accent trees positioned cleanly clear of ponds, billboards & balloons
+  // Selective scenic accent trees positioned cleanly clear of ponds, billboards & open 100-player meadows
   const accents: Array<[number, number, number, 'pine' | 'cedar']> = [
-    [-20, -48, 1.22, 'pine'],
-    [-5, -42, 1.18, 'cedar'],
-    [45, -24, 1.2, 'pine'],
-    [42, 34, 1.24, 'cedar'],
-    [14, 48, 1.16, 'pine'],
-    [-18, 48, 1.22, 'pine'],
-    [-50, 4, 1.18, 'cedar'],
-    [-48, -18, 1.15, 'pine'],
-    [52, -4, 1.2, 'cedar'],
-    [2, 54, 1.18, 'pine'],
+    [-26, -68, 1.28, 'pine'],
+    [-6, -64, 1.24, 'cedar'],
+    [62, -34, 1.25, 'pine'],
+    [60, 48, 1.3, 'cedar'],
+    [18, 72, 1.22, 'pine'],
+    [-24, 72, 1.28, 'pine'],
+    [-72, 6, 1.25, 'cedar'],
+    [-70, -26, 1.2, 'pine'],
+    [74, -6, 1.26, 'cedar'],
+    [4, 80, 1.24, 'pine'],
+    [-64, 58, 1.22, 'pine'],
+    [48, -68, 1.26, 'cedar'],
   ];
 
   accents.forEach(([x, z, scale, variant], i) => {
