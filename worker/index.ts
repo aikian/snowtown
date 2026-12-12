@@ -8,6 +8,7 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { EmailMessage } from 'cloudflare:email';
+import { makeShowcaseIgloo, SHOWCASE_PREFIX } from '../src/utils/showcaseIgloo';
 
 export interface Env {
   SNOW_ROOM: DurableObjectNamespace<SnowRoomDO>;
@@ -335,7 +336,7 @@ function makeDefaultRoomState(code: string, networkMode: 'server' | 'local', own
       },
     ],
     snowmen: [] as any[],
-    placedBlocks: starterPlaced as any[],
+    placedBlocks: [...starterPlaced, ...makeShowcaseIgloo(now)] as any[],
     iglooGuides: [guide] as any[],
     snowBlocks: [
       { id: 'blk-init-1', shape: 'curved', x: -7.2, z: -6.8, rotY: 0.3, createdAt: now },
@@ -444,6 +445,13 @@ export class SnowRoomDO extends DurableObject<Env> {
             }
             parsed.props = defaultProps();
             parsed.sanitizedV2 = true;
+            dirty = true;
+          }
+          if (!parsed.showcaseIglooV1) {
+            const blocks = Array.isArray(parsed.placedBlocks) ? parsed.placedBlocks : [];
+            const rest = blocks.filter((b: any) => !String(b?.id || '').startsWith(SHOWCASE_PREFIX));
+            parsed.placedBlocks = [...rest.slice(-(MAX_PLACED_BLOCKS - 90)), ...makeShowcaseIgloo(Date.now())];
+            parsed.showcaseIglooV1 = true;
             dirty = true;
           }
           this.room = parsed;
@@ -1409,8 +1417,12 @@ export class SnowRoomDO extends DurableObject<Env> {
           createdAt: now,
         };
         if (room.placedBlocks.length >= MAX_PLACED_BLOCKS) {
-          const oldest = room.placedBlocks.shift();
-          if (oldest) this.broadcast('placedBlock:removed', { id: oldest.id });
+          // 쇼케이스 이글루는 지우지 않고, 가장 오래된 일반 블록부터 정리
+          const idx = room.placedBlocks.findIndex((b) => !String(b.id).startsWith(SHOWCASE_PREFIX));
+          if (idx >= 0) {
+            const [oldest] = room.placedBlocks.splice(idx, 1);
+            this.broadcast('placedBlock:removed', { id: oldest.id });
+          }
         }
         room.placedBlocks.push(pb);
         this.broadcast('placedBlock:added', pb);
@@ -1420,6 +1432,7 @@ export class SnowRoomDO extends DurableObject<Env> {
 
       case 'placedBlock:remove': {
         const id = cleanText(d.id, 32);
+        if (id.startsWith(SHOWCASE_PREFIX)) return; // 마을 쇼케이스 이글루는 보호
         room.placedBlocks = room.placedBlocks.filter((b) => b.id !== id);
         this.broadcast('placedBlock:removed', { id });
         this.persistRoom();

@@ -28,6 +28,7 @@ import {
 } from '../types/game';
 import { BLOCK_SHAPE_META, BLOCK_UNIT, CARVE_MIN_RADIUS, getBlocksFromSnowballRadius } from '../utils/blockShapes';
 import { evaluateSnowman, getInitialWorldProps, PLAZA_RADIUS, PROP_META } from '../utils/worldData';
+import { makeShowcaseIgloo, SHOWCASE_PREFIX } from '../utils/showcaseIgloo';
 import { sound } from '../utils/sound';
 import { hapticTap } from '../utils/haptic';
 import { emitSnowVfx } from '../components/scene/SnowVfxSystem';
@@ -768,8 +769,9 @@ setProps(next);
         createdAt: now,
       };
     });
-    placedBlocksRef.current = starterPlaced;
-    setPlacedBlocks(starterPlaced);
+    const withShowcase = [...starterPlaced, ...(makeShowcaseIgloo(now) as PlacedSnowBlock[])];
+    placedBlocksRef.current = withShowcase;
+    setPlacedBlocks(withShowcase);
 
     const starterGroundBlocks: GroundSnowBlock[] = [
       { id: uid('blk'), shape: 'curved', x: -7.2, z: -6.8, rotY: 0.3, createdAt: now },
@@ -1645,6 +1647,7 @@ setProps(next);
     let best: PlacedSnowBlock | null = null;
     let bestD = 4.4;
     for (const pb of placedBlocksRef.current) {
+      if (pb.id.startsWith(SHOWCASE_PREFIX)) continue; // 마을 쇼케이스 이글루는 회수 불가
       const d = Math.hypot(pb.x - me.x, pb.z - me.z);
       if (d < bestD) {
         bestD = d;

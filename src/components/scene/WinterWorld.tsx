@@ -857,8 +857,48 @@ function drawBirthdayPresetArt(ctx: CanvasRenderingContext2D, preset: string, cx
 }
 
 // Giant Double-Sided High-Res LED Billboard (Live TOP 5, Live Stats, 6s Birthday Board & HD Ad Banners!)
+// 비행선 선체(타원체) 표면을 그대로 따라가는 광고 랩 지오메트리 — 평면이 아니라 굴곡에 딱 맞게 감쌈
+function makeBlimpWrapGeometry(side: 1 | -1, rx = 4.4, rz = 10.34, halfLen = 7.2, halfAngle = 0.5, lift = 1.012) {
+  const segU = 48;
+  const segV = 16;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (let j = 0; j <= segV; j++) {
+    const v = j / segV;
+    const a = (v - 0.5) * 2 * halfAngle; // 옆면 기준 위아래 각도
+    for (let i = 0; i <= segU; i++) {
+      const u = i / segU;
+      // 보는 사람 기준 왼→오른쪽으로 글자가 읽히도록 방향 설정
+      const z = (side === 1 ? 1 - 2 * u : 2 * u - 1) * halfLen;
+      const r = rx * Math.sqrt(Math.max(0, 1 - (z / rz) ** 2)) * lift;
+      positions.push(side * r * Math.cos(a), r * Math.sin(a), z);
+      uvs.push(u, v);
+    }
+  }
+  for (let j = 0; j < segV; j++) {
+    for (let i = 0; i < segU; i++) {
+      const a = j * (segU + 1) + i;
+      const b = a + 1;
+      const c = a + segU + 1;
+      const d = c + 1;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
 // 광고판·전광판 전용 재질: 안개 영향 없음 + 멀리서도 글자가 뭉개지지 않게 밉맵 LOD 바이어스(선명도 보정)
-const AdScreenMaterial: React.FC<{ map: THREE.Texture | null; glow?: number }> = ({ map, glow = 1 }) => {
+const AdScreenMaterial: React.FC<{ map: THREE.Texture | null; glow?: number; doubleSide?: boolean }> = ({
+  map,
+  glow = 1,
+  doubleSide = false,
+}) => {
   const brightness = Math.min(1, 0.9 + Math.max(0, glow) * 0.08);
   const onBeforeCompile = useCallback((shader: { fragmentShader: string }) => {
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -875,6 +915,7 @@ const AdScreenMaterial: React.FC<{ map: THREE.Texture | null; glow?: number }> =
       color={new THREE.Color(brightness, brightness, brightness)}
       fog={false}
       toneMapped={false}
+      side={doubleSide ? THREE.DoubleSide : THREE.FrontSide}
       onBeforeCompile={onBeforeCompile}
       customProgramCacheKey={() => 'ad-screen-sharp'}
     />
@@ -1744,6 +1785,15 @@ const CruisingSkyAdBlimp: React.FC<{ spec: SkyAdBlimpSpec; lampGlow: number }> =
   });
 
   const screenGlow = 0.4 + lampGlow * 0.7;
+  const wrapGeoR = useMemo(() => makeBlimpWrapGeometry(1), []);
+  const wrapGeoL = useMemo(() => makeBlimpWrapGeometry(-1), []);
+  useEffect(
+    () => () => {
+      wrapGeoR.dispose();
+      wrapGeoL.dispose();
+    },
+    [wrapGeoR, wrapGeoL]
+  );
   const adClickPayload = useMemo(
     () => ({
       id: 'sky-blimp',
@@ -1813,13 +1863,11 @@ const CruisingSkyAdBlimp: React.FC<{ spec: SkyAdBlimpSpec; lampGlow: number }> =
       </mesh>
 
       {/* Enlarged Twin Giant HD Illuminated Side LED Ad Screens (Left & Right flanks) */}
-      <mesh position={[4.62, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
-        <planeGeometry args={[15.8, 4.4]} />
-        <AdScreenMaterial map={sideTex} glow={screenGlow} />
+      <mesh geometry={wrapGeoR}>
+        <AdScreenMaterial map={sideTex} glow={screenGlow} doubleSide />
       </mesh>
-      <mesh position={[-4.62, 0, 0]} rotation={[0, -Math.PI / 2, 0]}>
-        <planeGeometry args={[15.8, 4.4]} />
-        <AdScreenMaterial map={sideTex} glow={screenGlow} />
+      <mesh geometry={wrapGeoL}>
+        <AdScreenMaterial map={sideTex} glow={screenGlow} doubleSide />
       </mesh>
     </group>
   );
