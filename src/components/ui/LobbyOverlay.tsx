@@ -116,7 +116,6 @@ export const LobbyOverlay: React.FC = () => {
     <div className="ac-lobby-backdrop">
       <div className="ac-passport-card">
         <div className="ac-passport-top">
-          <div className="st-brand-kicker">WINTER 3D SANDBOX</div>
           <div className="ac-brand-row">
             <LeafEmblem size={24} />
             <h1 className="ac-title">스노우타운</h1>
