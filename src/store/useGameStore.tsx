@@ -322,7 +322,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   const socketRef = useRef<RealtimeClient | null>(null);
-  const peersRef = useRef<Map<string, { pc: RTCPeerConnection; dc?: RTCDataChannel }>>(new Map());
+  const peersRef = useRef<Map<string, { pc: RTCPeerConnection; dc?: RTCDataChannel; chain?: Promise<void>; pending?: RTCIceCandidateInit[] }>>(new Map());
   const lastSentMoveRef = useRef<{
     x: number;
     y: number;
@@ -387,6 +387,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   const lastNetMoveRef = useRef<number>(0);
+  const lastServerMoveRef = useRef<number>(0);
+  const serverMoveDirtyRef = useRef(false);
   const lastBallEmitRef = useRef<Record<string, number>>({});
   const lastLocalPushAtRef = useRef<Record<string, number>>({});
 
@@ -619,7 +621,7 @@ setProps(next);
         const pc = new RTCPeerConnection({
           iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
         });
-        const entry: { pc: RTCPeerConnection; dc?: RTCDataChannel } = { pc };
+        const entry: { pc: RTCPeerConnection; dc?: RTCDataChannel; chain?: Promise<void>; pending?: RTCIceCandidateInit[] } = { pc, pending: [] };
         peersRef.current.set(remoteId, entry);
 
         const attachChannel = (dc: RTCDataChannel) => {
@@ -1008,20 +1010,35 @@ setProps(next);
           entry = peersRef.current.get(from);
         }
         if (!entry) return;
-        try {
-          if (data.sdp) {
-            await entry.pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
-            if (data.sdp.type === 'offer') {
-              const ans = await entry.pc.createAnswer();
-              await entry.pc.setLocalDescription(ans);
-              socket.emit('webrtc:signal', { to: from, data: { sdp: entry.pc.localDescription } });
+        const e = entry;
+        // 신호는 도착 순서대로 처리하고, 상대 설명 전에 온 후보는 모아뒀다가 넣기 (안 하면 연결이 안 됨)
+        e.chain = (e.chain || Promise.resolve()).then(async () => {
+          try {
+            if (data.sdp) {
+              await e.pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+              if (data.sdp.type === 'offer') {
+                const ans = await e.pc.createAnswer();
+                await e.pc.setLocalDescription(ans);
+                socket.emit('webrtc:signal', { to: from, data: { sdp: e.pc.localDescription } });
+              }
+              const queued = e.pending || [];
+              e.pending = [];
+              for (const c of queued) {
+                try {
+                  await e.pc.addIceCandidate(new RTCIceCandidate(c));
+                } catch {}
+              }
+            } else if (data.candidate) {
+              if (!e.pc.remoteDescription) {
+                (e.pending ||= []).push(data.candidate);
+              } else {
+                await e.pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+              }
             }
-          } else if (data.candidate) {
-            await entry.pc.addIceCandidate(new RTCIceCandidate(data.candidate));
+          } catch {
+            // ignore ICE race, server relay stays active
           }
-        } catch {
-          // ignore ICE race, Socket.IO relay stays active
-        }
+        });
       });
 
       socket.on('player:joined', (p: PlayerState) => {
@@ -1364,7 +1381,22 @@ setProps(next);
       if (isOnline && socketRef.current?.connected) {
         const now = performance.now();
         // Free-tier quota optimization: ~10.5 Hz throttle AND skip sending when stationary! (saves ~80% WS messages)
-        if (now - lastNetMoveRef.current > 95) {
+        // 와이파이 방에서 모든 친구와 직접 연결되면: 기기끼리 20Hz로 주고받고 서버엔 1초에 한 번만 알림
+        let p2pAll = false;
+        if (mode === 'local' && peersRef.current.size > 0) {
+          let openCount = 0;
+          for (const entry of peersRef.current.values()) if (entry.dc && entry.dc.readyState === 'open') openCount++;
+          let remotes = 0;
+          for (const id of Object.keys(playersRef.current)) if (id !== me.id && !id.startsWith('npc-')) remotes++;
+          p2pAll = remotes > 0 && openCount >= remotes;
+        }
+        if (p2pAll && serverMoveDirtyRef.current && now - lastServerMoveRef.current > 1000 && lastSentMoveRef.current) {
+          // 멈춘 뒤 마지막 위치도 서버에 남겨 늦게 들어온 사람이 정확히 보이게
+          lastServerMoveRef.current = now;
+          serverMoveDirtyRef.current = false;
+          socketRef.current.emit('player:move', lastSentMoveRef.current);
+        }
+        if (now - lastNetMoveRef.current > (p2pAll ? 50 : 95)) {
           const prev = lastSentMoveRef.current;
           const moved =
             !prev ||
@@ -1399,7 +1431,13 @@ setProps(next);
                 }
               }
             }
-            socketRef.current.emit('player:move', payload);
+            if (!p2pAll || now - lastServerMoveRef.current > 1000) {
+              lastServerMoveRef.current = now;
+              serverMoveDirtyRef.current = false;
+              socketRef.current.emit('player:move', payload);
+            } else {
+              serverMoveDirtyRef.current = true;
+            }
           }
         }
       }

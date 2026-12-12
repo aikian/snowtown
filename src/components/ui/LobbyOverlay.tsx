@@ -8,6 +8,9 @@ import {
   AlertCircle,
   Loader2,
   Dices,
+  Users,
+  Smartphone,
+  Zap,
 } from 'lucide-react';
 import { HatStyle, InviteInfo } from '../../types/game';
 import { getApiBase, useGame } from '../../store/useGameStore';
@@ -29,6 +32,8 @@ export const LobbyOverlay: React.FC = () => {
     joinError,
     cancelQueue,
   } = useGame();
+
+  const [wifiGuideOpen, setWifiGuideOpen] = useState(false);
 
   // Generate fresh random Adjective + Noun nickname AND random cute winter character look on every visit!
   const [name, setName] = useState(() => generateRandomSnowName());
@@ -280,20 +285,14 @@ export const LobbyOverlay: React.FC = () => {
             <button
               type="button"
               disabled={connecting}
-              className="ac-btn sky"
-              onClick={() =>
-                joinGame({
-                  name,
-                  appearance,
-                  mode: 'local',
-                  action: 'create',
-                })
-              }
+              className="ac-btn sky st-wifi-btn"
+              onClick={() => setWifiGuideOpen(true)}
             >
               <Wifi size={18} />
               <span>
                 와이파이 서버{serverStats.networkPlayers > 0 ? ` (${serverStats.networkPlayers}명)` : ''}
               </span>
+              <em className="st-wifi-badge">옆 친구랑 추천</em>
             </button>
 
             <button
@@ -307,6 +306,48 @@ export const LobbyOverlay: React.FC = () => {
           </div>
         </div>
       </div>
+      {wifiGuideOpen && (
+        <div className="st-wifi-guide-back" onClick={() => setWifiGuideOpen(false)}>
+          <div className="st-wifi-guide" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+            <div className="st-wifi-guide-icon">
+              <Wifi size={26} />
+            </div>
+            <h3>옆에 있는 친구·연인과 함께라면</h3>
+            <p className="st-wifi-guide-lead">와이파이 방에서 우리끼리만 놀아요</p>
+            <ul>
+              <li>
+                <Users size={16} />
+                <span><b>같은 와이파이</b>에 연결한 사람끼리 자동으로 같은 방에 모여요</span>
+              </li>
+              <li>
+                <Smartphone size={16} />
+                <span>와이파이가 없으면 <b>한 명이 핫스팟</b>을 켜고 나머지가 연결하면 돼요</span>
+              </li>
+              <li>
+                <Zap size={16} />
+                <span>움직임을 기기끼리 <b>직접</b> 주고받아서 더 빠르고 부드러워요. 설치는 필요 없어요</span>
+              </li>
+            </ul>
+            <div className="st-wifi-guide-actions">
+              <button type="button" className="ac-btn cream" onClick={() => setWifiGuideOpen(false)}>
+                <span>닫기</span>
+              </button>
+              <button
+                type="button"
+                disabled={connecting}
+                className="ac-btn sky"
+                onClick={() => {
+                  setWifiGuideOpen(false);
+                  joinGame({ name, appearance, mode: 'local', action: 'create' });
+                }}
+              >
+                <Wifi size={17} />
+                <span>와이파이 방 입장</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
