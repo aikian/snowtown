@@ -181,7 +181,7 @@ export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
     kind: 'stats',
     badge: 'LIVE STATS',
     headline: '스노우타운 실시간 기록',
-    subline: '전광판을 눌러 게임 소개 및 광고·협업 안내를 확인하세요!',
+    subline: '전광판을 눌러 게임 소개와 협업 문의를 확인하세요!',
     cta: '클릭해서 스노우타운 소개 보기 →',
     bgFrom: '#0d223f',
     bgTo: '#1b3f6e',

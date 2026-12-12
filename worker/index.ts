@@ -219,6 +219,10 @@ function cleanCarrying(raw: unknown): any {
   if (c.kind === 'small_snowball') {
     return { kind: 'small_snowball' };
   }
+  // 들고 있는 눈덩이 (이게 없으면 서버가 carrying을 null로 덮어써서 '눈덩이 들기'가 바로 풀림)
+  if (c.kind === 'snowball') {
+    return { kind: 'snowball', radius: round2(clampNum(c.radius, 0.2, 0.6, 0.3)) };
+  }
   if (c.kind === 'prop') {
     const propType = VALID_PROPS.has(String(c.propType)) ? String(c.propType) : 'carrot';
     return {
@@ -1652,7 +1656,8 @@ export class SnowRoomDO extends DurableObject<Env> {
 
     for (let i = this.room.snowmen.length - 1; i >= 0; i--) {
       const sm = this.room.snowmen[i];
-      sm.meltScale = round2((sm.meltScale ?? 1.0) - 0.0021);
+      // round2를 쓰면 1.00-0.0021=0.9979가 다시 1.00으로 반올림돼 영원히 녹지 않음 → 소수 4자리로 저장
+      sm.meltScale = Math.round(((sm.meltScale ?? 1.0) - 0.0021) * 10000) / 10000;
       changed = true;
       if (sm.meltScale < 0.36) {
         this.room.snowmen.splice(i, 1);

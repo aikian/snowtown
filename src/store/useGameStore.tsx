@@ -1143,6 +1143,16 @@ setProps(next);
         });
       });
 
+      socket.on('snowman:denied', ({ reason }: { reason?: string }) => {
+        sound.playUiTick(360);
+        pushToast({
+          speaker: '눈사람',
+          title: reason === 'plaza' ? '광장 안에서는 눈사람을 만들 수 없어요' : '눈덩이가 너무 작아요',
+          subtitle: reason === 'plaza' ? '광장 밖 눈밭에서 만들어 주세요 ❄️' : '조금 더 굴려서 키운 뒤 쌓아 보세요',
+          accent: '#5caee8',
+        });
+      });
+
       socket.on('snowman:updated', (sm: SnowmanState) => {
         setSnowmenSynced((prev) => prev.map((s) => (s.id === sm.id ? sm : s)));
       });
@@ -1899,6 +1909,25 @@ setProps(next);
       updateLocalCarrying(nextCarry);
     }
   }, [isOnline, pushToast, setPlacedBlocksSynced, updateLocalCarrying]);
+
+  // 혼자 모드에서도 서버와 같은 규칙으로 눈사람이 천천히 녹음 (15초마다 0.0021, 36% 아래면 사라짐)
+  useEffect(() => {
+    if (!joined || mode !== 'solo') return;
+    const t = window.setInterval(() => {
+      if (document.hidden) return;
+      setSnowmenSynced((prev) => {
+        let changed = false;
+        const next: SnowmanState[] = [];
+        for (const sm of prev) {
+          const m = Math.round(((sm.meltScale ?? 1) - 0.0021) * 10000) / 10000;
+          changed = true;
+          if (m >= 0.36) next.push({ ...sm, meltScale: m });
+        }
+        return changed ? next : prev;
+      });
+    }, 15000);
+    return () => window.clearInterval(t);
+  }, [joined, mode, setSnowmenSynced]);
 
   // 연타 대응: 다음 동작을 즉시 반영 (GameController의 0.11초 주기 재계산을 기다리지 않음)
   const applyInstantAction = useCallback((next: ContextAction) => {

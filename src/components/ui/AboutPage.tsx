@@ -234,23 +234,23 @@ export const AboutPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Collaboration & In-World Advertising Inquiry Section (uxostd@gmail.com) */}
+        {/* Collaboration Inquiry Section (uxostd@gmail.com) */}
         <section className="snow-about-collab" id="collab">
           <div className="snow-about-collab-badge">
             <Sparkles size={14} />
-            <span>BRAND PARTNERSHIP &amp; IN-WORLD ADS</span>
+            <span>COLLABORATION</span>
           </div>
-          <h2>스노우타운 협업 · 전광판 광고 문의</h2>
+          <h2>스노우타운 협업 문의</h2>
           <p className="snow-about-collab-desc">
-            스노우타운의 <strong>양면 대형 LED 전광판</strong>, <strong>하늘 공중 애드벌룬</strong>,{' '}
-            <strong>상공 순항 비행선</strong> 및 브랜드 전용 겨울 이벤트 월드 제작 협업을 기다립니다.
-            클릭 시 원하는 브랜드 페이지나 이벤트 링크로 바로 연결할 수 있어요.
+            함께 만들고 싶은 겨울 이벤트나 협업 아이디어가 있다면 편하게 연락 주세요.
+            <strong>대형 전광판</strong>, <strong>하늘 애드벌룬</strong>, <strong>비행선</strong>을 활용한 이벤트부터
+            특별한 겨울 월드 제작까지 함께 이야기해요.
           </p>
           <div className="snow-about-collab-chips">
-            <span>📺 양면 대형 LED 전광판</span>
-            <span>🎈 상공 공중 애드벌룬</span>
-            <span>✈️ 순항 비행선 배너</span>
-            <span>❄️ 브랜드 콜라보 이벤트</span>
+            <span>📺 전광판 이벤트</span>
+            <span>🎈 애드벌룬·비행선</span>
+            <span>❄️ 겨울 이벤트 월드</span>
+            <span>🤝 공동 프로젝트</span>
           </div>
           <div className="snow-about-collab-cta-row">
             <button

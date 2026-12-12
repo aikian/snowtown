@@ -3186,3 +3186,14 @@ body.room-pop-open .ac-dialogue-wrap {
 .snow-room-pop-btn svg {
   flex-shrink: 0;
 }
+
+/* 블록 들었을 때 상단 바의 모양 순환 버튼 */
+.ac-shape-cycle {
+  background: rgba(62, 196, 149, 0.18);
+  border-color: rgba(94, 232, 192, 0.45);
+  color: #c9fbe9;
+  white-space: nowrap;
+}
+.ac-shape-cycle:active {
+  transform: scale(0.94);
+}

@@ -7,6 +7,7 @@ import {
   Eraser,
   Magnet,
   Pencil,
+  Repeat,
   RotateCcw,
   RotateCw,
   Share2,
@@ -549,6 +550,20 @@ export const MobileHUD: React.FC = () => {
                 {BLOCK_SHAPE_META[heldShape].shortName} ×{pouchCount}
               </span>
             </span>
+
+            <button
+              type="button"
+              className="ac-mini-pill ac-shape-cycle"
+              onClick={() => {
+                const i = BLOCK_SHAPES.indexOf(heldShape);
+                changeHeldBlockShape(BLOCK_SHAPES[(i + 1) % BLOCK_SHAPES.length]);
+              }}
+              title="블록 모양 바꾸기 (직선 → 곡선 → 경사 → 아치 → 창문 → 돔캡)"
+              aria-label="블록 모양 바꾸기"
+            >
+              <Repeat size={12} />
+              <span>모양</span>
+            </button>
 
             <div className="ac-diy-head-btns">
               <button

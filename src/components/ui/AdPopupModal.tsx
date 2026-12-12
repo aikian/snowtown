@@ -155,7 +155,7 @@ export const AdPopupModal: React.FC = () => {
 
           <div className="snow-ad-collab-note">
             <Sparkles size={13} />
-            <span>브랜드 광고·협업 문의: <strong>{CONTACT_EMAIL}</strong></span>
+            <span>협업 문의: <strong>{CONTACT_EMAIL}</strong></span>
           </div>
 
           <button
