@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { BirthdayMessage, GlobalStats, TimeOfDay, SnowmanState } from '../../types/game';
@@ -857,6 +857,30 @@ function drawBirthdayPresetArt(ctx: CanvasRenderingContext2D, preset: string, cx
 }
 
 // Giant Double-Sided High-Res LED Billboard (Live TOP 5, Live Stats, 6s Birthday Board & HD Ad Banners!)
+// 광고판·전광판 전용 재질: 안개 영향 없음 + 멀리서도 글자가 뭉개지지 않게 밉맵 LOD 바이어스(선명도 보정)
+const AdScreenMaterial: React.FC<{ map: THREE.Texture | null; glow?: number }> = ({ map, glow = 1 }) => {
+  const brightness = Math.min(1, 0.9 + Math.max(0, glow) * 0.08);
+  const onBeforeCompile = useCallback((shader: { fragmentShader: string }) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#ifdef USE_MAP
+        vec4 sampledDiffuseColor = texture2D( map, vMapUv, -1.0 );
+        diffuseColor *= sampledDiffuseColor;
+      #endif`
+    );
+  }, []);
+  return (
+    <meshBasicMaterial
+      map={map}
+      color={new THREE.Color(brightness, brightness, brightness)}
+      fog={false}
+      toneMapped={false}
+      onBeforeCompile={onBeforeCompile}
+      customProgramCacheKey={() => 'ad-screen-sharp'}
+    />
+  );
+};
+
 const HighwayBillboard: React.FC<{
   spec: HighwayBillboardSpec;
   lampGlow: number;
@@ -1336,27 +1360,13 @@ const HighwayBillboard: React.FC<{
         {/* Crisp Illuminated FRONT Ad Screen */}
         <mesh position={[0, 0, 0.27]}>
           <planeGeometry args={[8.12, 3.98]} />
-          <meshStandardMaterial
-            map={adTexture}
-            emissiveMap={adTexture}
-            emissive="#ffffff"
-            emissiveIntensity={screenEmissive}
-            roughness={0.32}
-            metalness={0.05}
-          />
+          <AdScreenMaterial map={adTexture} glow={screenEmissive} />
         </mesh>
 
         {/* Crisp Illuminated BACK Ad Screen (full 360° readability front & back!) */}
         <mesh position={[0, 0, -0.27]} rotation={[0, Math.PI, 0]}>
           <planeGeometry args={[8.12, 3.98]} />
-          <meshStandardMaterial
-            map={adTexture}
-            emissiveMap={adTexture}
-            emissive="#ffffff"
-            emissiveIntensity={screenEmissive}
-            roughness={0.32}
-            metalness={0.05}
-          />
+          <AdScreenMaterial map={adTexture} glow={screenEmissive} />
         </mesh>
 
         {/* Twin Front & Back Maintenance Catwalks + Overhanging Highway Spotlights */}
@@ -1491,24 +1501,12 @@ const VerticalAdTower: React.FC<{ spec: VerticalAdTowerSpec; lampGlow: number }>
         {/* Front HD Vertical Screen */}
         <mesh position={[0, 0, 0.39]}>
           <planeGeometry args={[4.76, 11.4]} />
-          <meshStandardMaterial
-            map={tex}
-            emissiveMap={tex}
-            emissive="#ffffff"
-            emissiveIntensity={glow}
-            roughness={0.28}
-          />
+          <AdScreenMaterial map={tex} glow={glow} />
         </mesh>
         {/* Back HD Vertical Screen (360° Double-Sided!) */}
         <mesh position={[0, 0, -0.39]} rotation={[0, Math.PI, 0]}>
           <planeGeometry args={[4.76, 11.4]} />
-          <meshStandardMaterial
-            map={tex}
-            emissiveMap={tex}
-            emissive="#ffffff"
-            emissiveIntensity={glow}
-            roughness={0.28}
-          />
+          <AdScreenMaterial map={tex} glow={glow} />
         </mesh>
         {/* Top glowing accent crown + snow cap */}
         <mesh position={[0, 6.26, 0]}>
@@ -1629,6 +1627,7 @@ const TetheredSkyAdBalloon: React.FC<{ spec: SkyAdBalloonSpec; lampGlow: number 
           <sphereGeometry args={[spec.radius, 22, 16]} />
           <meshStandardMaterial
             map={balloonTex}
+            fog={false}
             emissive={spec.mainColor}
             emissiveIntensity={0.12 + lampGlow * 0.35}
             roughness={0.42}
@@ -1663,24 +1662,12 @@ const TetheredSkyAdBalloon: React.FC<{ spec: SkyAdBalloonSpec; lampGlow: number 
           {/* Front banner face */}
           <mesh position={[0, 0, 0.06]}>
             <planeGeometry args={[bannerW, bannerH]} />
-            <meshStandardMaterial
-              map={bannerTex}
-              emissiveMap={bannerTex}
-              emissive="#ffffff"
-              emissiveIntensity={emissiveStrength}
-              roughness={0.35}
-            />
+            <AdScreenMaterial map={bannerTex} glow={emissiveStrength} />
           </mesh>
           {/* Back banner face (readable from 360° across the park!) */}
           <mesh position={[0, 0, -0.06]} rotation={[0, Math.PI, 0]}>
             <planeGeometry args={[bannerW, bannerH]} />
-            <meshStandardMaterial
-              map={bannerTex}
-              emissiveMap={bannerTex}
-              emissive="#ffffff"
-              emissiveIntensity={emissiveStrength}
-              roughness={0.35}
-            />
+            <AdScreenMaterial map={bannerTex} glow={emissiveStrength} />
           </mesh>
         </group>
       </group>
@@ -1828,23 +1815,11 @@ const CruisingSkyAdBlimp: React.FC<{ spec: SkyAdBlimpSpec; lampGlow: number }> =
       {/* Enlarged Twin Giant HD Illuminated Side LED Ad Screens (Left & Right flanks) */}
       <mesh position={[4.62, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
         <planeGeometry args={[15.8, 4.4]} />
-        <meshStandardMaterial
-          map={sideTex}
-          emissiveMap={sideTex}
-          emissive="#ffffff"
-          emissiveIntensity={screenGlow}
-          roughness={0.26}
-        />
+        <AdScreenMaterial map={sideTex} glow={screenGlow} />
       </mesh>
       <mesh position={[-4.62, 0, 0]} rotation={[0, -Math.PI / 2, 0]}>
         <planeGeometry args={[15.8, 4.4]} />
-        <meshStandardMaterial
-          map={sideTex}
-          emissiveMap={sideTex}
-          emissive="#ffffff"
-          emissiveIntensity={screenGlow}
-          roughness={0.26}
-        />
+        <AdScreenMaterial map={sideTex} glow={screenGlow} />
       </mesh>
     </group>
   );
