@@ -68,6 +68,12 @@
   .lock input { width: 100%; margin: 14px 0 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text-primary); font: 500 14px 'IBM Plex Sans KR'; }
   .err { color: #ff8f8f; font-size: 12.5px; min-height: 16px; }
   .note { color: var(--text-muted); font-size: 12px; margin-top: 8px; line-height: 1.6; }
+  .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 14px; margin-top: 6px; }
+  .form label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--text-secondary); }
+  .form input[type=number] { padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text-primary); font: 600 14px 'IBM Plex Sans KR'; width: 100%; }
+  .form .chk { flex-direction: row; align-items: center; gap: 8px; color: var(--text-primary); font-weight: 600; }
+  .form .chk input { width: 18px; height: 18px; accent-color: var(--series-1); }
+  .saved { color: var(--good); font-size: 12.5px; margin-left: 10px; }
 </style>
 </head>
 <body class="viz-root" data-palette="#338ced,#e76624,#00a888,#d28e05">
@@ -87,8 +93,20 @@
   <div class="tiles" id="liveTiles"></div>
   <div class="card" style="margin-top:12px">
     <h3>방별 서버 상태</h3>
-    <div class="sub">오픈 서버 1~12번 방 응답 속도와 인원 (와이파이 방은 인원 합계에만 포함)</div>
+    <div class="sub" id="roomSub">열린 방의 응답 속도와 인원 (와이파이 방은 인원 합계에만 포함)</div>
     <table id="roomTable"></table>
+  </div>
+  <div class="card" style="margin-top:12px">
+    <h3>방 자동 관리</h3>
+    <div class="sub">평소엔 열린 방만 쓰고, 방이 기준 인원에 닿거나 응답이 느려지면 다음 방을 자동으로 열어요. 마지막 방이 비면 다시 닫혀요. (친구 초대 입장은 최대 40명까지 친구 방으로)</div>
+    <div class="form">
+      <label class="chk"><input type="checkbox" id="cfgAuto" /> 자동으로 방 열기·닫기</label>
+      <label>방당 기준 인원 (넘으면 다음 방)<input type="number" id="cfgSoft" min="2" max="40" /></label>
+      <label>느림 기준 응답 (ms, 8명 이상일 때)<input type="number" id="cfgSlow" min="100" max="3000" step="50" /></label>
+      <label>최대 방 수 (1~12)<input type="number" id="cfgMax" min="1" max="12" /></label>
+      <label>지금 열린 방 수<input type="number" id="cfgOpen" min="1" max="12" /></label>
+    </div>
+    <div style="margin-top:12px"><button class="btn" id="cfgSave">설정 저장</button><span class="saved" id="cfgSaved"></span></div>
   </div>
 
   <h2>핵심 지표 <span id="rangeLabel"></span></h2>
@@ -119,6 +137,15 @@
     <div class="card"><h3>유입 경로</h3><div class="sub">첫 페이지 방문 시 이전 사이트 기준</div><div id="refChart"></div></div>
     <div class="card"><h3>기기</h3><div class="sub">페이지 방문 기준</div><div id="devChart"></div></div>
     <div class="card"><h3>인앱 브라우저</h3><div class="sub">카카오톡·인스타 등 앱 안에서 연 경우</div><div id="appChart"></div></div>
+  </div>
+
+  <h2>어디서 접속하나</h2>
+  <div class="grid2">
+    <div class="card"><h3>지역 (시·도)</h3><div class="sub">접속한 인터넷 회선 기준 대략적인 위치</div><div id="regionChart"></div></div>
+    <div class="card"><h3>국가</h3><div class="sub">페이지 방문 기준</div><div id="countryChart"></div></div>
+    <div class="card"><h3>브라우저</h3><div class="sub">크롬·사파리·삼성 인터넷·웨일 등</div><div id="brChart"></div></div>
+    <div class="card"><h3>운영체제</h3><div class="sub">아이폰·안드로이드·윈도우·맥</div><div id="osChart"></div></div>
+    <div class="card"><h3>검색 유입</h3><div class="sub">검색 결과에서 눌러 들어온 경우 (검색어는 브라우저가 알려주지 않아요)</div><div id="searchChart"></div></div>
   </div>
   <p class="note">· 모든 지표는 개인정보 없이 익명 해시·합계로만 저장돼요. · 지표 수집은 이번 업데이트부터 시작돼서 그 이전 기간은 비어 있어요(누적 방문·플레이 시간 제외). · 광고물 노출은 별도로 세지 않으며, 플레이 시간 동안 마을 전광판·애드벌룬·비행선이 계속 보이는 구조예요.</p>
 </div>
@@ -258,6 +285,16 @@
   const DEV = { mobile: '모바일', desktop: 'PC', tablet: '태블릿' };
   const APP = { kakao: '카카오톡', instagram: '인스타그램', facebook: '페이스북', naver: '네이버', threads: '스레드', daangn: '당근' };
   const ADS = { 'sky-blimp': '하늘 비행선' };
+  const BR = { chrome: '크롬', safari: '사파리', samsung: '삼성 인터넷', whale: '네이버 웨일', edge: '엣지', firefox: '파이어폭스', inapp: '앱 안 브라우저', other: '기타' };
+  const OS = { ios: '아이폰·아이패드', android: '안드로이드', windows: '윈도우', mac: '맥', linux: '리눅스', other: '기타' };
+  const COUNTRY = { kr: '한국', us: '미국', jp: '일본', cn: '중국', tw: '대만', vn: '베트남', th: '태국', my: '말레이시아', sg: '싱가포르', ca: '캐나다', au: '호주', gb: '영국', de: '독일', fr: '프랑스', unknown: '알 수 없음' };
+  const KR_REGION = [[/seoul/, '서울'], [/busan/, '부산'], [/daegu/, '대구'], [/incheon/, '인천'], [/gwangju/, '광주'], [/daejeon/, '대전'], [/ulsan/, '울산'], [/sejong/, '세종'], [/gyeonggi/, '경기'], [/gangwon/, '강원'], [/north-chungcheong|chungcheongbuk|chungbuk/, '충북'], [/south-chungcheong|chungcheongnam|chungnam/, '충남'], [/north-jeolla|jeollabuk|jeonbuk/, '전북'], [/south-jeolla|jeollanam|jeonnam/, '전남'], [/north-gyeongsang|gyeongsangbuk|gyeongbuk/, '경북'], [/south-gyeongsang|gyeongsangnam|gyeongnam/, '경남'], [/jeju/, '제주']];
+  const regionName = (country, region) => {
+    if (country === 'kr') { for (const [re, n] of KR_REGION) if (re.test(region)) return n; }
+    const c = COUNTRY[country] || country.toUpperCase();
+    return region && region !== 'unknown' ? `${c} · ${region}` : c;
+  };
+  const SEARCH = ['google', 'naver', 'daum', 'bing'];
 
   function render(d) {
     last = d;
@@ -367,6 +404,21 @@
     hbars($('refChart'), Object.keys(sum).filter((k) => k.startsWith('ref_')).map((k) => ({ label: REF[k.slice(4)] || k.slice(4), value: sum[k] })), fmt, S1);
     hbars($('devChart'), Object.keys(sum).filter((k) => k.startsWith('dev_')).map((k) => ({ label: DEV[k.slice(4)] || k.slice(4), value: sum[k] })), fmt, S1);
     hbars($('appChart'), Object.keys(sum).filter((k) => k.startsWith('app_')).map((k) => ({ label: APP[k.slice(4)] || k.slice(4), value: sum[k] })), fmt, S1);
+    // 접속 위치·환경
+    const regionAgg = {};
+    Object.keys(sum).filter((k) => k.startsWith('rg:')).forEach((k) => { const [, c, r] = k.split(':'); const n = regionName(c, r || ''); regionAgg[n] = (regionAgg[n] || 0) + sum[k]; });
+    hbars($('regionChart'), Object.entries(regionAgg).map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value).slice(0, 12), fmt, S1);
+    hbars($('countryChart'), Object.keys(sum).filter((k) => k.startsWith('geo:')).map((k) => ({ label: COUNTRY[k.slice(4)] || k.slice(4).toUpperCase(), value: sum[k] })), fmt, S1);
+    hbars($('brChart'), Object.keys(sum).filter((k) => k.startsWith('br_')).map((k) => ({ label: BR[k.slice(3)] || k.slice(3), value: sum[k] })), fmt, S1);
+    hbars($('osChart'), Object.keys(sum).filter((k) => k.startsWith('os_')).map((k) => ({ label: OS[k.slice(3)] || k.slice(3), value: sum[k] })), fmt, S1);
+    hbars($('searchChart'), SEARCH.map((k) => ({ label: REF[k] || k, value: sum['ref_' + k] || 0 })), fmt, S1);
+
+    // 방 자동 관리 설정 (입력 중이면 덮어쓰지 않음)
+    const c = d.roomConfig;
+    if (c && !document.activeElement?.closest?.('.form')) {
+      $('cfgAuto').checked = c.autoOpen; $('cfgSoft').value = c.softCap; $('cfgSlow').value = c.slowMs; $('cfgMax').value = c.maxRooms; $('cfgOpen').value = c.openRooms;
+    }
+    if (c) $('roomSub').textContent = `열린 방 ${c.openRooms}개 / 최대 ${c.maxRooms}개 · ${c.autoOpen ? '자동 관리 켜짐' : '수동 관리'} · 와이파이 방은 인원 합계에만 포함`;
   }
 
   async function load() {
@@ -386,6 +438,17 @@
     }
   }
 
+  $('cfgSave').onclick = async () => {
+    const body = { autoOpen: $('cfgAuto').checked, softCap: +$('cfgSoft').value, slowMs: +$('cfgSlow').value, maxRooms: +$('cfgMax').value, openRooms: +$('cfgOpen').value };
+    try {
+      const r = await fetch('/snowtown/api/admin/config', { method: 'POST', headers: { 'x-admin-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const j = await r.json();
+      $('cfgSaved').textContent = j.ok ? '저장했어요' : '저장 실패';
+      document.activeElement?.blur?.();
+      setTimeout(() => ($('cfgSaved').textContent = ''), 2500);
+      load();
+    } catch { $('cfgSaved').textContent = '저장 실패'; }
+  };
   $('keySave').onclick = () => { key = $('keyInput').value.trim(); try { localStorage.setItem('st_admin_key', key); } catch {} $('keyErr').textContent = ''; load(); };
   $('keyInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('keySave').click(); });
   $('refresh').onclick = load;

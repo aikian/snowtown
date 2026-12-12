@@ -285,6 +285,37 @@ function classifyUa(ua: string): { dev: string; app: string | null } {
   return { dev, app };
 }
 
+function classifyBrowser(ua: string): { browser: string; os: string } {
+  const u = (ua || '').toLowerCase();
+  const os = /iphone|ipad|ipod/.test(u)
+    ? 'ios'
+    : /android/.test(u)
+      ? 'android'
+      : /windows/.test(u)
+        ? 'windows'
+        : /mac os x|macintosh/.test(u)
+          ? 'mac'
+          : /linux|cros/.test(u)
+            ? 'linux'
+            : 'other';
+  const browser = /kakaotalk|instagram|fban|fbav|naver\(inapp|threads|barcelona|daangn/.test(u)
+    ? 'inapp'
+    : /whale/.test(u)
+      ? 'whale'
+      : /samsungbrowser/.test(u)
+        ? 'samsung'
+        : /edg\//.test(u)
+          ? 'edge'
+          : /firefox|fxios/.test(u)
+            ? 'firefox'
+            : /crios|chrome/.test(u)
+              ? 'chrome'
+              : /safari/.test(u)
+                ? 'safari'
+                : 'other';
+  return { browser, os };
+}
+
 function classifyRef(ref: string): string {
   let host = '';
   try {
@@ -299,6 +330,8 @@ function classifyRef(ref: string): string {
     [/threads/, 'threads'],
     [/naver/, 'naver'],
     [/google/, 'google'],
+    [/daum|kakao\.com\/search/, 'daum'],
+    [/bing/, 'bing'],
     [/daangn|karrot/, 'daangn'],
     [/(^|\.)(t\.co|x\.com|twitter\.com)$/, 'x'],
     [/youtube|youtu\.be/, 'youtube'],
@@ -623,9 +656,37 @@ export class SnowRoomDO extends DurableObject<Env> {
     );
   }
 
+  // ---- 방 자동 관리 설정 (중앙 OPEN DO에 저장) ----
+  async getRoomConfig(): Promise<RoomConfig> {
+    const row = this.ctx.storage.sql
+      .exec<{ v: string }>('SELECT v FROM kv_state WHERE k = ?', 'room_config')
+      .toArray()[0];
+    let raw: any = {};
+    try {
+      raw = row?.v ? JSON.parse(row.v) : {};
+    } catch {
+      raw = {};
+    }
+    return normalizeRoomConfig(raw);
+  }
+
+  async setRoomConfig(patch: Partial<RoomConfig>): Promise<RoomConfig> {
+    const cur = await this.getRoomConfig();
+    const next = normalizeRoomConfig({ ...cur, ...patch });
+    this.ctx.storage.sql.exec('INSERT OR REPLACE INTO kv_state (k, v) VALUES (?, ?)', 'room_config', JSON.stringify(next));
+    return next;
+  }
+
   // RPC (중앙): 방 상태 + 카운터 수신
   async reportRoom(room: string, mode: string, online: number, queued: number, counters: Record<string, number>) {
     const now = Date.now();
+    // 마지막으로 열린 방이 비면 자동으로 닫기 (1번 방은 항상 열림)
+    if (mode !== 'local' && online === 0) {
+      const cfg = await this.getRoomConfig();
+      if (cfg.autoOpen && cfg.openRooms > 1 && room === OPEN_CHANNELS[cfg.openRooms - 1]) {
+        await this.setRoomConfig({ openRooms: cfg.openRooms - 1 });
+      }
+    }
     const bucket = Math.floor(now / 3600000) * 3600000;
     const cleanRoom = cleanText(room, 24, 'OPEN');
     this.ctx.storage.sql.exec(
@@ -677,7 +738,7 @@ export class SnowRoomDO extends DurableObject<Env> {
     const last = this.trackDedupe.get(key) || 0;
     if (now - last < 30000) return;
     this.trackDedupe.set(key, now);
-    for (const [name, n] of events.slice(0, 8)) this.addHourly(bucket, name, n);
+    for (const [name, n] of events.slice(0, 10)) this.addHourly(bucket, name, n);
     if (this.trackDedupe.size > 5000) this.trackDedupe.clear();
   }
 
@@ -1991,21 +2052,59 @@ function addSecurityHeaders(resp: Response, isHtml = false): Response {
   });
 }
 
+interface RoomConfig {
+  softCap: number; // 방당 기준 인원 (넘으면 다음 방으로)
+  maxRooms: number; // 최대 방 수
+  openRooms: number; // 지금 열려 있는 방 수
+  autoOpen: boolean; // 자동으로 방 열기/닫기
+  slowMs: number; // 이 응답 시간보다 느리면 다음 방으로
+}
+
+function normalizeRoomConfig(raw: any): RoomConfig {
+  const maxRooms = Math.round(clampNum(raw?.maxRooms, 1, MAX_OPEN_CHANNELS, MAX_OPEN_CHANNELS));
+  return {
+    softCap: Math.round(clampNum(raw?.softCap, 2, MAX_OPEN_PLAYERS, SOFT_OPEN_PLAYERS)),
+    maxRooms,
+    openRooms: Math.round(clampNum(raw?.openRooms, 1, maxRooms, 1)),
+    autoOpen: raw?.autoOpen === undefined ? true : Boolean(raw.autoOpen),
+    slowMs: Math.round(clampNum(raw?.slowMs, 100, 3000, 200)),
+  };
+}
+
+// 같은 서버 인스턴스 안에서 20초 동안 설정을 재사용 (매 입장마다 조회하지 않도록)
+let roomConfigCache: { v: RoomConfig; at: number } | null = null;
+async function getRoomConfigCached(env: Env): Promise<RoomConfig> {
+  const now = Date.now();
+  if (roomConfigCache && now - roomConfigCache.at < 20000) return roomConfigCache.v;
+  const v = await env.SNOW_ROOM.getByName(OPEN_ROOM_CODE).getRoomConfig();
+  roomConfigCache = { v, at: now };
+  return v;
+}
+
 // Route regular open-server joiners starting from Room 1 (OPEN):
 // Fill Room 1 up to 30 (soft cap), then automatically overflow to Room 2..12 (< 30).
 // Slots 31..40 in each room stay reserved for invite-link friends (and fallback if all 12 rooms >= 30)!
 async function pickBestOpenChannel(env: Env): Promise<string> {
+  const cfg = await getRoomConfigCached(env);
+  const open = Math.max(1, Math.min(cfg.openRooms, cfg.maxRooms, OPEN_CHANNELS.length));
   let fallbackUnderHardCap: string | null = null;
-  for (const ch of OPEN_CHANNELS) {
+  for (let i = 0; i < open; i++) {
+    const ch = OPEN_CHANNELS[i];
+    const t0 = Date.now();
     const stats = await env.SNOW_ROOM.getByName(ch).getStatusStats();
-    if (stats.online < SOFT_OPEN_PLAYERS) {
-      return ch;
-    }
-    if (!fallbackUnderHardCap && stats.online < MAX_OPEN_PLAYERS) {
-      fallbackUnderHardCap = ch;
-    }
+    const ms = Date.now() - t0;
+    // 사람이 어느 정도 있는데 응답이 느리면 쾌적하지 않은 방으로 보고 건너뜀
+    const slow = cfg.autoOpen && stats.online >= 8 && ms > cfg.slowMs;
+    if (stats.online < cfg.softCap && !slow) return ch;
+    if (!fallbackUnderHardCap && stats.online < MAX_OPEN_PLAYERS) fallbackUnderHardCap = ch;
   }
-  return fallbackUnderHardCap || OPEN_ROOM_CODE;
+  // 열린 방이 다 찼거나 느리면 다음 방을 자동으로 열기
+  if (cfg.autoOpen && open < Math.min(cfg.maxRooms, OPEN_CHANNELS.length)) {
+    const next = await env.SNOW_ROOM.getByName(OPEN_ROOM_CODE).setRoomConfig({ openRooms: open + 1 });
+    roomConfigCache = { v: next, at: Date.now() };
+    return OPEN_CHANNELS[open];
+  }
+  return fallbackUnderHardCap || OPEN_CHANNELS[open - 1] || OPEN_ROOM_CODE;
 }
 
 export default {
@@ -2037,10 +2136,10 @@ export default {
       }
       const days = Number(url.searchParams.get('days') || 30);
       const openStub = env.SNOW_ROOM.getByName(OPEN_ROOM_CODE);
-      const data = await openStub.getAdminDashboard(days);
-      // 방별 서버 응답 속도 측정 (서버 상태)
+      const [data, roomConfig] = await Promise.all([openStub.getAdminDashboard(days), openStub.getRoomConfig()]);
+      // 열린 방만 응답 속도 측정 (서버 상태) — 닫힌 방은 깨우지 않음
       const probes = await Promise.all(
-        OPEN_CHANNELS.map(async (ch) => {
+        OPEN_CHANNELS.slice(0, roomConfig.openRooms).map(async (ch) => {
           const t0 = Date.now();
           try {
             const st = await env.SNOW_ROOM.getByName(ch).getStatusStats();
@@ -2050,10 +2149,30 @@ export default {
           }
         })
       );
-      const resp = Response.json({ ok: true, ...data, probes });
+      const resp = Response.json({ ok: true, ...data, probes, roomConfig, roomLimits: { softMax: MAX_OPEN_PLAYERS, channels: OPEN_CHANNELS.length } });
       const h = new Headers(resp.headers);
       h.set('Cache-Control', 'no-store');
       return addSecurityHeaders(new Response(resp.body, { status: 200, headers: h }));
+    }
+
+    if (stripped === '/api/admin/config' && request.method === 'POST') {
+      if (!(await isAdmin(request, env))) {
+        return addSecurityHeaders(Response.json({ ok: false, error: 'unauthorized' }, { status: 401 }));
+      }
+      let body: any = {};
+      try {
+        body = await request.json();
+      } catch {
+        body = {};
+      }
+      const patch: Partial<RoomConfig> = {};
+      for (const k of ['softCap', 'maxRooms', 'openRooms', 'slowMs'] as const) {
+        if (body?.[k] !== undefined) patch[k] = Number(body[k]);
+      }
+      if (body?.autoOpen !== undefined) patch.autoOpen = Boolean(body.autoOpen);
+      const next = await env.SNOW_ROOM.getByName(OPEN_ROOM_CODE).setRoomConfig(patch);
+      roomConfigCache = { v: next, at: Date.now() };
+      return addSecurityHeaders(Response.json({ ok: true, roomConfig: next }));
     }
 
     // 0b. 웹 이벤트 수집 (페이지뷰·광고판 클릭·메일 복사 등) — 개인정보 없이 익명 집계만
@@ -2070,8 +2189,22 @@ export default {
       const e = String(body?.e || '');
       const events: Array<[string, number]> = [];
       if (e === 'page_view') {
-        const { dev, app } = classifyUa(request.headers.get('User-Agent') || '');
-        events.push(['page_view', 1], [`dev_${dev}`, 1], [`ref_${classifyRef(String(body?.ref || ''))}`, 1]);
+        const ua = request.headers.get('User-Agent') || '';
+        const { dev, app } = classifyUa(ua);
+        const { browser, os } = classifyBrowser(ua);
+        const cf = (request as any).cf || {};
+        const slug = (v: unknown) => String(v || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, 30);
+        const country = slug(cf.country) || 'unknown';
+        const region = slug(cf.region) || 'unknown';
+        events.push(
+          ['page_view', 1],
+          [`dev_${dev}`, 1],
+          [`ref_${classifyRef(String(body?.ref || ''))}`, 1],
+          [`br_${browser}`, 1],
+          [`os_${os}`, 1],
+          [`geo:${country}`, 1],
+          [`rg:${country}:${region}`, 1]
+        );
         if (app) events.push([`app_${app}`, 1]);
       } else if (e === 'ad_click') {
         const id = cleanText(String(body?.id || ''), 32, '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
