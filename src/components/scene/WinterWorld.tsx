@@ -1,3 +1,4 @@
+import { Cull, CULL_FAR, CULL_NEAR } from './DistanceCull';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -1373,29 +1374,29 @@ const HighwayBillboard: React.FC<{
       {/* Concrete highway foundation & snow skirt centered cleanly beneath double-sided cabinet */}
       <mesh position={[0, 0.35, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.78, 0.92, 0.7, 12]} />
-        <meshStandardMaterial color="#9aa3ad" roughness={0.92} />
+        <meshStandardMaterial color="#9aa3ad" roughness={0.92} fog={false} />
       </mesh>
       <mesh position={[0, 0.72, 0]}>
         <cylinderGeometry args={[0.82, 0.84, 0.12, 12]} />
-        <meshStandardMaterial color="#f8fcff" roughness={0.86} />
+        <meshStandardMaterial color="#f8fcff" roughness={0.86} fog={false} />
       </mesh>
 
       {/* Heavy steel monopole tower seated cleanly underneath the double-sided LED cabinet */}
       <mesh position={[0, 2.25, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.35, 0.44, 4.4, 14]} />
-        <meshStandardMaterial color="#4c5563" roughness={0.55} metalness={0.45} />
+        <meshStandardMaterial color="#4c5563" roughness={0.55} metalness={0.45} fog={false} />
       </mesh>
       {/* Steel crosshead T-beam right beneath the cabinet (never blocks front or back LED screen!) */}
       <mesh position={[0, 4.32, 0]} castShadow>
         <boxGeometry args={[7.4, 0.38, 0.48]} />
-        <meshStandardMaterial color="#3c4452" roughness={0.55} metalness={0.45} />
+        <meshStandardMaterial color="#3c4452" roughness={0.55} metalness={0.45} fog={false} />
       </mesh>
 
       {/* Main Giant Double-Sided Billboard Steel Cabinet (8.6m x 4.4m) */}
       <group position={[0, 6.65, 0]}>
         <mesh castShadow receiveShadow>
           <boxGeometry args={[8.6, 4.4, 0.48]} />
-          <meshStandardMaterial color="#2c3340" roughness={0.6} metalness={0.38} />
+          <meshStandardMaterial color="#2c3340" roughness={0.6} metalness={0.38} fog={false} />
         </mesh>
 
         {/* Crisp Illuminated FRONT Ad Screen */}
@@ -1415,31 +1416,30 @@ const HighwayBillboard: React.FC<{
           <group key={side} rotation={[0, side === 1 ? 0 : Math.PI, 0]}>
             <mesh position={[0, -2.32, 0.64]} castShadow>
               <boxGeometry args={[8.4, 0.09, 0.72]} />
-              <meshStandardMaterial color="#4c5666" roughness={0.65} metalness={0.4} />
+              <meshStandardMaterial color="#4c5666" roughness={0.65} metalness={0.4} fog={false} />
             </mesh>
             <mesh position={[0, -1.78, 0.96]}>
               <boxGeometry args={[8.4, 0.07, 0.07]} />
-              <meshStandardMaterial color="#677385" roughness={0.55} metalness={0.45} />
+              <meshStandardMaterial color="#677385" roughness={0.55} metalness={0.45} fog={false} />
             </mesh>
             {[-3.9, -1.95, 0, 1.95, 3.9].map((px, idx) => (
               <mesh key={idx} position={[px, -2.04, 0.96]}>
                 <boxGeometry args={[0.07, 0.56, 0.07]} />
-                <meshStandardMaterial color="#677385" roughness={0.55} metalness={0.45} />
+                <meshStandardMaterial color="#677385" roughness={0.55} metalness={0.45} fog={false} />
               </mesh>
             ))}
             {[-2.7, 0, 2.7].map((lx, idx) => (
               <group key={idx} position={[lx, 2.28, 0.52]}>
                 <mesh position={[0, 0.06, 0]} rotation={[0.2, 0, 0]}>
                   <boxGeometry args={[0.1, 0.09, 1.25]} />
-                  <meshStandardMaterial color="#37404e" roughness={0.55} metalness={0.5} />
+                  <meshStandardMaterial color="#37404e" roughness={0.55} metalness={0.5} fog={false} />
                 </mesh>
                 <mesh position={[0, -0.05, 0.58]} rotation={[0.45, 0, 0]}>
                   <boxGeometry args={[0.56, 0.14, 0.34]} />
                   <meshStandardMaterial
                     color="#fff8e0"
                     emissive="#ffdf94"
-                    emissiveIntensity={0.4 + lampGlow * 2.2}
-                  />
+                    emissiveIntensity={0.4 + lampGlow * 2.2} fog={false} />
                 </mesh>
               </group>
             ))}
@@ -1449,7 +1449,7 @@ const HighwayBillboard: React.FC<{
         {/* Soft Winter Snow Pillow resting along the top rim of the billboard */}
         <mesh position={[0, 2.27, 0]} scale={[1, 0.45, 1]}>
           <boxGeometry args={[8.5, 0.36, 0.54]} />
-          <meshStandardMaterial color="#ffffff" roughness={0.85} />
+          <meshStandardMaterial color="#ffffff" roughness={0.85} fog={false} />
         </mesh>
       </group>
     </group>
@@ -1527,17 +1527,17 @@ const VerticalAdTower: React.FC<{ spec: VerticalAdTowerSpec; lampGlow: number }>
       {/* Concrete & snow architectural base */}
       <mesh position={[0, 0.55, 0]} castShadow receiveShadow>
         <boxGeometry args={[5.6, 1.1, 1.7]} />
-        <meshStandardMaterial color="#8d99a8" roughness={0.88} />
+        <meshStandardMaterial color="#8d99a8" roughness={0.88} fog={false} />
       </mesh>
       <mesh position={[0, 1.15, 0]}>
         <boxGeometry args={[5.72, 0.14, 1.8]} />
-        <meshStandardMaterial color="#f8fcff" roughness={0.84} />
+        <meshStandardMaterial color="#f8fcff" roughness={0.84} fog={false} />
       </mesh>
       {/* Sleek Tall Vertical Cabinet (5.2m x 12.2m) */}
       <group position={[0, 7.3, 0]}>
         <mesh castShadow receiveShadow>
           <boxGeometry args={[5.2, 12.2, 0.72]} />
-          <meshStandardMaterial color="#252f40" roughness={0.5} metalness={0.42} />
+          <meshStandardMaterial color="#252f40" roughness={0.5} metalness={0.42} fog={false} />
         </mesh>
         {/* Front HD Vertical Screen */}
         <mesh position={[0, 0, 0.39]}>
@@ -1552,7 +1552,7 @@ const VerticalAdTower: React.FC<{ spec: VerticalAdTowerSpec; lampGlow: number }>
         {/* Top glowing accent crown + snow cap */}
         <mesh position={[0, 6.26, 0]}>
           <boxGeometry args={[5.35, 0.24, 0.82]} />
-          <meshStandardMaterial color="#ffffff" roughness={0.84} />
+          <meshStandardMaterial color="#ffffff" roughness={0.84} fog={false} />
         </mesh>
       </group>
     </group>
@@ -1677,16 +1677,16 @@ const TetheredSkyAdBalloon: React.FC<{ spec: SkyAdBalloonSpec; lampGlow: number 
         {/* Lower tapered collar + glowing burner ring */}
         <mesh position={[0, -spec.radius * 1.08, 0]}>
           <cylinderGeometry args={[spec.radius * 0.38, spec.radius * 0.22, 1.1, 14]} />
-          <meshStandardMaterial color="#f2f6fb" roughness={0.65} />
+          <meshStandardMaterial color="#f2f6fb" roughness={0.65} fog={false} />
         </mesh>
         <mesh position={[0, -spec.radius * 1.28, 0]}>
           <sphereGeometry args={[0.45, 10, 8]} />
-          <meshBasicMaterial color="#ffcf6b" />
+          <meshBasicMaterial color="#ffcf6b" fog={false} />
         </mesh>
         {/* Cozy wicker basket */}
         <mesh position={[0, -spec.radius * 1.56, 0]}>
           <boxGeometry args={[1.45, 1.05, 1.45]} />
-          <meshStandardMaterial color="#8f603e" roughness={0.9} />
+          <meshStandardMaterial color="#8f603e" roughness={0.9} fog={false} />
         </mesh>
 
         {/* Double-Sided Hanging Vertical Festival Ad Banner */}
@@ -1694,11 +1694,11 @@ const TetheredSkyAdBalloon: React.FC<{ spec: SkyAdBalloonSpec; lampGlow: number 
           {/* Top & bottom aluminum spreader bars */}
           <mesh position={[0, bannerH * 0.5 + 0.1, 0]}>
             <boxGeometry args={[bannerW + 0.35, 0.22, 0.22]} />
-            <meshStandardMaterial color="#3c4657" metalness={0.5} roughness={0.5} />
+            <meshStandardMaterial color="#3c4657" metalness={0.5} roughness={0.5} fog={false} />
           </mesh>
           <mesh position={[0, -bannerH * 0.5 - 0.1, 0]}>
             <boxGeometry args={[bannerW + 0.35, 0.22, 0.22]} />
-            <meshStandardMaterial color="#3c4657" metalness={0.5} roughness={0.5} />
+            <meshStandardMaterial color="#3c4657" metalness={0.5} roughness={0.5} fog={false} />
           </mesh>
           {/* Front banner face */}
           <mesh position={[0, 0, 0.06]}>
@@ -1813,53 +1813,52 @@ const CruisingSkyAdBlimp: React.FC<{ spec: SkyAdBlimpSpec; lampGlow: number }> =
       {/* Sleek airship hull aligned along +Z */}
       <mesh scale={[1.0, 1.0, 2.35]}>
         <sphereGeometry args={[4.4, 24, 18]} />
-        <meshStandardMaterial color="#f2f7fd" roughness={0.35} metalness={0.1} />
+        <meshStandardMaterial color="#f2f7fd" roughness={0.35} metalness={0.1} fog={false} />
       </mesh>
       {/* Nose cone accent cap */}
       <mesh position={[0, 0, 9.8]} rotation={[Math.PI / 2, 0, 0]}>
         <coneGeometry args={[1.65, 2.0, 16]} />
-        <meshStandardMaterial color="#ff6b6b" roughness={0.4} />
+        <meshStandardMaterial color="#ff6b6b" roughness={0.4} fog={false} />
       </mesh>
       {/* 4 Rear stabilizer tail fins */}
       <mesh position={[0, 3.6, -7.8]}>
         <boxGeometry args={[0.25, 3.4, 4.2]} />
-        <meshStandardMaterial color="#2586c8" roughness={0.5} />
+        <meshStandardMaterial color="#2586c8" roughness={0.5} fog={false} />
       </mesh>
       <mesh position={[0, -3.4, -7.8]}>
         <boxGeometry args={[0.25, 3.0, 4.0]} />
-        <meshStandardMaterial color="#2586c8" roughness={0.5} />
+        <meshStandardMaterial color="#2586c8" roughness={0.5} fog={false} />
       </mesh>
       <mesh position={[3.5, 0, -7.8]}>
         <boxGeometry args={[3.4, 0.25, 4.0]} />
-        <meshStandardMaterial color="#ff6b6b" roughness={0.5} />
+        <meshStandardMaterial color="#ff6b6b" roughness={0.5} fog={false} />
       </mesh>
       <mesh position={[-3.5, 0, -7.8]}>
         <boxGeometry args={[3.4, 0.25, 4.0]} />
-        <meshStandardMaterial color="#ff6b6b" roughness={0.5} />
+        <meshStandardMaterial color="#ff6b6b" roughness={0.5} fog={false} />
       </mesh>
 
       {/* Passenger gondola cabin underneath */}
       <mesh position={[0, -4.7, 0.6]}>
         <boxGeometry args={[2.2, 1.5, 5.2]} />
-        <meshStandardMaterial color="#2c3e58" roughness={0.45} metalness={0.3} />
+        <meshStandardMaterial color="#2c3e58" roughness={0.45} metalness={0.3} fog={false} />
       </mesh>
       <mesh position={[0, -4.65, 1.2]}>
         <boxGeometry args={[2.28, 0.65, 3.6]} />
         <meshStandardMaterial
           color="#ffeaa7"
           emissive="#ffca57"
-          emissiveIntensity={0.45 + lampGlow * 1.4}
-        />
+          emissiveIntensity={0.45 + lampGlow * 1.4} fog={false} />
       </mesh>
 
       {/* Twin spinning propeller blades */}
       <mesh ref={propLRef} position={[-1.9, -4.6, -1.6]}>
         <boxGeometry args={[0.14, 1.8, 0.14]} />
-        <meshStandardMaterial color="#ffd866" />
+        <meshStandardMaterial color="#ffd866" fog={false} />
       </mesh>
       <mesh ref={propRRef} position={[1.9, -4.6, -1.6]}>
         <boxGeometry args={[0.14, 1.8, 0.14]} />
-        <meshStandardMaterial color="#ffd866" />
+        <meshStandardMaterial color="#ffd866" fog={false} />
       </mesh>
 
       {/* Enlarged Twin Giant HD Illuminated Side LED Ad Screens (Left & Right flanks) */}
@@ -2034,11 +2033,11 @@ const DistantMountains: React.FC<{ hillColor: string; peakColor: string }> = ({
         <group key={i} position={[m.x, -3.5, m.z]} rotation={[0, i * 0.7, 0]}>
           <mesh position={[0, m.h * 0.45, 0]}>
             <coneGeometry args={[m.r, m.h, 7]} />
-            <meshStandardMaterial color={hillColor} roughness={0.94} flatShading />
+            <meshStandardMaterial color={hillColor} roughness={0.94} flatShading fog={false} />
           </mesh>
           <mesh position={[0, m.h * 0.69, 0]}>
             <coneGeometry args={[m.r * 0.56, m.h * 0.52, 7]} />
-            <meshStandardMaterial color={peakColor} roughness={0.86} flatShading />
+            <meshStandardMaterial color={peakColor} roughness={0.86} flatShading fog={false} />
           </mesh>
         </group>
       ))}
@@ -2069,7 +2068,7 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
   return (
     <group>
       <color attach="background" args={[solar.fog]} />
-      <fog attach="fog" args={[solar.fog, 118, 330]} />
+      <fog attach="fog" args={[solar.fog, 50, 140]} />
 
       {/* 6-Stop Real-Time Gradient Sky Dome + Sun/Moon + Stars + Aurora */}
       <GradientSkyDome
@@ -2122,8 +2121,8 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
 
       {/* Sculpted Soft Snowdrifts around meadow perimeter */}
       {SNOW_DRIFTS.map((d, idx) => (
+        <Cull key={idx} x={d.x} z={d.z} dist={CULL_NEAR}>
         <mesh
-          key={idx}
           position={[d.x, -0.08, d.z]}
           rotation={[0, d.rotY, 0]}
           scale={[d.sx, d.sy, d.sz]}
@@ -2132,6 +2131,7 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
           <sphereGeometry args={[1, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
           <meshStandardMaterial color="#f9fcff" roughness={0.86} />
         </mesh>
+        </Cull>
       ))}
 
       {/* Spacious Cobblestone Central Town Plaza (r = 10.5m — clean, uncluttered gathering plaza!) */}
@@ -2146,10 +2146,12 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
 
       {/* Stepping Stone Village Paths */}
       {STONE_STONES.map((s, idx) => (
-        <mesh key={idx} position={[s.x, 0.025, s.z]} rotation={[0, idx * 0.7, 0]} receiveShadow>
+        <Cull key={idx} x={s.x} z={s.z} dist={CULL_NEAR}>
+        <mesh position={[s.x, 0.025, s.z]} rotation={[0, idx * 0.7, 0]} receiveShadow>
           <cylinderGeometry args={[s.r, s.r * 1.08, 0.05, 9]} />
           <meshStandardMaterial color="#dfd4c5" roughness={0.9} />
         </mesh>
+        </Cull>
       ))}
 
       {/* Physical Clearcoat Frosted Skating Ponds */}
@@ -2204,7 +2206,8 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
 
       {/* Split-Rail Wooden Fences */}
       {FENCES.map((f, idx) => (
-        <group key={idx} position={[f.x, 0, f.z]} rotation={[0, f.rotY, 0]}>
+        <Cull key={idx} x={f.x} z={f.z} dist={CULL_NEAR}>
+        <group position={[f.x, 0, f.z]} rotation={[0, f.rotY, 0]}>
           {[-0.7, 0.7].map((px, i) => (
             <group key={i} position={[px, 0.42, 0]}>
               <mesh castShadow>
@@ -2226,26 +2229,34 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
             <meshStandardMaterial color="#aa764f" roughness={0.9} />
           </mesh>
         </group>
+        </Cull>
       ))}
 
       {/* Plush Winter Holly Berry Bushes */}
       {WINTER_BUSHES.map((b, idx) => (
-        <SnowyHollyBush key={idx} x={b.x} z={b.z} scale={b.scale} hasBerries={b.hasBerries} />
+        <Cull key={idx} x={b.x} z={b.z} dist={CULL_NEAR}>
+          <SnowyHollyBush x={b.x} z={b.z} scale={b.scale} hasBerries={b.hasBerries} />
+        </Cull>
       ))}
 
       {/* Glowing Kamakura Snow Lanterns along village paths */}
       {SNOW_LANTERNS.map((l, idx) => (
-        <GlowingSnowLantern key={idx} x={l.x} z={l.z} lampGlow={solar.lampGlow} />
+        <Cull key={idx} x={l.x} z={l.z} dist={CULL_NEAR}>
+          <GlowingSnowLantern x={l.x} z={l.z} lampGlow={solar.lampGlow} />
+        </Cull>
       ))}
 
       {/* Gently Swaying Snowy Pine & Cedar Groves */}
       {TREES.map((t) => (
-        <SnowyTree key={t.id} x={t.x} z={t.z} scale={t.scale} variant={t.variant} />
+        <Cull key={t.id} x={t.x} z={t.z} dist={CULL_FAR}>
+          <SnowyTree x={t.x} z={t.z} scale={t.scale} variant={t.variant} />
+        </Cull>
       ))}
 
       {/* Snow-Dusted Round Boulders */}
       {ROCKS.map((r) => (
-        <group key={r.id} position={[r.x, 0, r.z]} scale={r.scale}>
+        <Cull key={r.id} x={r.x} z={r.z} dist={CULL_FAR}>
+        <group position={[r.x, 0, r.z]} scale={r.scale}>
           <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
             <circleGeometry args={[0.92, 14]} />
             <meshBasicMaterial color="#aec5db" transparent opacity={0.3} depthWrite={false} />
@@ -2259,11 +2270,14 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
             <meshStandardMaterial color="#ffffff" roughness={0.84} />
           </mesh>
         </group>
+        </Cull>
       ))}
 
       {/* Cozy Glowing Vintage Lamp Posts */}
       {LAMP_POSTS.map((l) => (
-        <CozyLampPost key={l.id} x={l.x} z={l.z} lampGlow={solar.lampGlow} />
+        <Cull key={l.id} x={l.x} z={l.z} dist={CULL_FAR}>
+          <CozyLampPost x={l.x} z={l.z} lampGlow={solar.lampGlow} />
+        </Cull>
       ))}
 
       <FallingSnow />

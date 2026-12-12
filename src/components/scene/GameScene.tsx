@@ -1,3 +1,4 @@
+import { CullManager } from './DistanceCull';
 import React, { useState } from 'react';
 import { PerformanceMonitor } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
@@ -55,6 +56,7 @@ export const GameScene: React.FC = () => {
         onIncline={() => setDpr((d) => Math.min(maxDpr, Math.round((d + 0.25) * 100) / 100))}
         onFallback={() => setDpr(1)}
       />
+      <CullManager />
       <WinterWorld timeOfDay={timeOfDay} />
       <SnowTrailsLayer />
       <SnowDrawingLayer />

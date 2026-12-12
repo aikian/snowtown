@@ -156,6 +156,16 @@ const STALE_UNJOINED_MS = 30000; // 입장 안 하고 남은 연결은 30초 뒤
 const MAX_MSG_BYTES = 4096;
 const MAX_MSGS_PER_SEC = 28;
 const WORLD_BOUND = 115;
+// 시작 위치: 광장 링 + 장애물 없는 숨은 6곳 (나무·연못·광고판·이글루와 16m 이상 떨어진 빈 눈밭)
+const SPAWN_ZONES: Array<{ x: number; z: number; spread: number }> = [
+  { x: 0, z: 0, spread: 0 }, // 광장 (아래에서 반지름 7.6 링으로 처리)
+  { x: 33.2, z: 43.9, spread: 5 },
+  { x: -7.8, z: 51.4, spread: 5 },
+  { x: -57.7, z: 22.6, spread: 5 },
+  { x: -49.1, z: -13.8, spread: 5 },
+  { x: 6.7, z: -44.5, spread: 5 },
+  { x: 39.8, z: -47.5, spread: 5 },
+];
 const MAX_PLACED_BLOCKS = 600;
 const MAX_SNOWMEN = 70;
 const MAX_SNOWBALLS = 60;
@@ -1293,6 +1303,31 @@ export class SnowRoomDO extends DurableObject<Env> {
     };
   }
 
+  // 처음 들어올 때 사람이 가장 적은 곳에 내려주기 (광장 + 숨은 6곳, 겉보기 표시 없음)
+  private pickSpawnPoint(): { x: number; z: number; rotY: number } {
+    const others = this.getActiveSockets()
+      .filter((a) => a.meta.joined && a.meta.player)
+      .map((a) => a.meta.player as { x: number; z: number });
+    let best = SPAWN_ZONES[0];
+    let bestScore = Infinity;
+    for (const zone of SPAWN_ZONES) {
+      let near = 0;
+      for (const p of others) if (Math.hypot(p.x - zone.x, p.z - zone.z) < 18) near++;
+      const score = near + Math.random() * 0.9; // 같으면 무작위
+      if (score < bestScore) {
+        bestScore = score;
+        best = zone;
+      }
+    }
+    const a = Math.random() * Math.PI * 2;
+    const r = best.spread === 0 ? 7.6 : best.spread * Math.sqrt(Math.random());
+    const x = round2(best.x + Math.cos(a) * r);
+    const z = round2(best.z + Math.sin(a) * r);
+    // 광장 쪽(중앙)을 바라보게
+    const rotY = round2(Math.atan2(-x, -z));
+    return { x, z, rotY };
+  }
+
   private async admitSocket(
     ws: WebSocket,
     meta: SocketMeta,
@@ -1300,17 +1335,17 @@ export class SnowRoomDO extends DurableObject<Env> {
     opts: { name: string; appearance: any; isReconnect: boolean; resumeState: any }
   ) {
     const now = Date.now();
-    const spawnAngle = Math.random() * Math.PI * 2;
+    const spawn = this.pickSpawnPoint();
     const rs = opts.resumeState;
     const hasResume = opts.isReconnect && rs && typeof rs.x === 'number' && typeof rs.z === 'number';
 
     const player = {
       id: meta.id,
       name: cleanText(opts.name, 14, '눈토끼'),
-      x: hasResume ? round2(clampNum(rs.x, -WORLD_BOUND, WORLD_BOUND)) : round2(Math.cos(spawnAngle) * 7.6),
+      x: hasResume ? round2(clampNum(rs.x, -WORLD_BOUND, WORLD_BOUND)) : spawn.x,
       y: hasResume ? round2(clampNum(rs.y, 0, 24)) : 0,
-      z: hasResume ? round2(clampNum(rs.z, -WORLD_BOUND, WORLD_BOUND)) : round2(Math.sin(spawnAngle) * 7.6),
-      rotY: hasResume ? round2(clampNum(rs.rotY, -100, 100, Math.PI)) : Math.PI,
+      z: hasResume ? round2(clampNum(rs.z, -WORLD_BOUND, WORLD_BOUND)) : spawn.z,
+      rotY: hasResume ? round2(clampNum(rs.rotY, -100, 100, Math.PI)) : spawn.rotY,
       speed: 0,
       appearance: {
         hatStyle: VALID_HATS.has(opts.appearance?.hatStyle) ? opts.appearance.hatStyle : 'bunny',

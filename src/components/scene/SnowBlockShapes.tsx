@@ -1,3 +1,4 @@
+import { Cull, CULL_MID } from './DistanceCull';
 import React, { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Edges } from '@react-three/drei';
@@ -342,7 +343,9 @@ export const PlacedBlocksLayer: React.FC<{ blocks: PlacedSnowBlock[] }> = ({ blo
   return (
     <group>
       {blocks.map((b) => (
-        <PlacedBlockItem key={b.id} block={b} />
+        <Cull key={b.id} x={b.x} z={b.z} dist={CULL_MID}>
+          <PlacedBlockItem block={b} />
+        </Cull>
       ))}
     </group>
   );
