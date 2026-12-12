@@ -1168,7 +1168,7 @@ export const GameController: React.FC = () => {
         snowBlocksRef.current,
         propsRef.current
       );
-      const key = `${nextAct.type}|${nextAct.targetId || ''}|${nextAct.secondaryTargetId || ''}|${nextAct.subtext || ''}`;
+      const key = `${nextAct.type}|${nextAct.label}|${nextAct.targetId || ''}|${nextAct.secondaryTargetId || ''}|${nextAct.subtext || ''}`;
       if (key !== lastActionKeyRef.current) {
         lastActionKeyRef.current = key;
         setContextAction(nextAct);

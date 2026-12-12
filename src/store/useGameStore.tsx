@@ -368,6 +368,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     previewRotY: 0,
     previewTiltX: 0,
   });
+  const recentPlacedRef = useRef<Array<{ x: number; y: number; z: number; at: number }>>([]);
 
   const moveSeqRef = useRef(Date.now());
   const tapPlaceRef = useRef<{ ndcX: number; ndcY: number; seq: number } | null>(null);
@@ -1939,11 +1940,24 @@ setProps(next);
     const me = localPlayerRef.current;
     if (me.carrying?.kind !== 'snowblock') return;
     const p = placementRef.current;
+    // 연타로 같은 자리에 겹쳐 놓이는 것 방지: 이미 블록이 있거나 방금 놓은 자리면 한 층 위로
+    const now0 = Date.now();
+    recentPlacedRef.current = recentPlacedRef.current.filter((r) => now0 - r.at < 2500);
+    let placeY = p.previewY;
+    const taken = (y: number) =>
+      placedBlocksRef.current.some(
+        (pb) => Math.hypot(pb.x - p.previewX, pb.z - p.previewZ) < 0.3 && Math.abs(pb.y - y) < 0.2
+      ) ||
+      recentPlacedRef.current.some(
+        (r) => Math.hypot(r.x - p.previewX, r.z - p.previewZ) < 0.3 && Math.abs(r.y - y) < 0.2
+      );
+    for (let i = 0; i < 12 && taken(placeY); i++) placeY += BLOCK_UNIT.height;
+    recentPlacedRef.current.push({ x: p.previewX, y: placeY, z: p.previewZ, at: now0 });
     const newBlock: PlacedSnowBlock = {
       id: uid('pb'),
       shape: me.carrying.shape,
       x: p.previewX,
-      y: p.previewY,
+      y: placeY,
       z: p.previewZ,
       rotY: p.previewRotY,
       tiltX: p.previewTiltX,

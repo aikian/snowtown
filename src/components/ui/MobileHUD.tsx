@@ -14,6 +14,7 @@ import {
   Undo2,
   Users,
   Wifi,
+  LogOut,
 } from 'lucide-react';
 import { useGame } from '../../store/useGameStore';
 import { BLOCK_SHAPE_META, BLOCK_SHAPES } from '../../utils/blockShapes';
@@ -86,6 +87,17 @@ export const MobileHUD: React.FC = () => {
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [roomInfoOpen, setRoomInfoOpen] = useState(false);
+  // 방 정보 창: 바깥(게임 화면 등)을 누르면 닫기
+  useEffect(() => {
+    if (!roomInfoOpen) return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (t && (t.closest('.snow-room-popover') || t.closest('.ac-village-badge'))) return;
+      setRoomInfoOpen(false);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [roomInfoOpen]);
   useEffect(() => {
     document.body.classList.toggle('room-pop-open', roomInfoOpen);
     return () => document.body.classList.remove('room-pop-open');
@@ -475,6 +487,18 @@ export const MobileHUD: React.FC = () => {
                   <span>소개</span>
                 </button>
               </div>
+              <button
+                type="button"
+                className="snow-room-pop-leave"
+                onClick={() => {
+                  setRoomInfoOpen(false);
+                  // 연결을 깔끔히 끊고 첫 화면(로비)으로
+                  window.location.href = window.location.pathname;
+                }}
+              >
+                <LogOut size={13} />
+                <span>{mode === 'solo' ? '처음 화면으로' : '마을 나가기'}</span>
+              </button>
             </div>
           )}
         </div>

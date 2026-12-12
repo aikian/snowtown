@@ -3245,3 +3245,6 @@ body.room-pop-open .ac-dialogue-wrap {
 .st-wifi-guide b{color:#fff}
 .st-wifi-guide-actions{display:grid;grid-template-columns:1fr 1.6fr;gap:8px}
 .st-wifi-guide-actions .ac-btn{margin:0}
+
+/* 방 정보 창: 마을 나가기 */
+.snow-room-pop-leave{margin-top:8px;width:100%;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:7px 10px;border-radius:11px;border:1px solid rgba(255,140,140,.35);background:rgba(255,120,120,.08);color:#ffd0d0;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}

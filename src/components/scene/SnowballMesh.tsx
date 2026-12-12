@@ -95,6 +95,8 @@ export const SnowballMesh: React.FC<SnowballMeshProps> = ({ ball }) => {
   const sphereRef = useRef<THREE.Mesh>(null);
   const auraRef = useRef<THREE.Mesh>(null);
   const auraMatRef = useRef<THREE.MeshBasicMaterial>(null);
+  const ballMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const fadeRef = useRef(1);
 
   const smoothX = useRef(ball.x);
   const smoothZ = useRef(ball.z);
@@ -118,7 +120,7 @@ export const SnowballMesh: React.FC<SnowballMeshProps> = ({ ball }) => {
     }
   }, []);
 
-  useFrame(({ clock }, delta) => {
+  useFrame(({ clock, camera }, delta) => {
     const live = snowballsRef.current.find((b) => b.id === ball.id);
     if (!live || !groupRef.current || !sphereRef.current) return;
 
@@ -134,6 +136,30 @@ export const SnowballMesh: React.FC<SnowballMeshProps> = ({ ball }) => {
     groupRef.current.position.set(smoothX.current, r, smoothZ.current);
     sphereRef.current.scale.setScalar(r);
     sphereRef.current.rotation.set(live.rotX, 0, live.rotZ);
+
+    // 큰 눈덩이가 카메라와 내 캐릭터 사이를 가리면 반투명하게 (밀면서 캐릭터가 안 보이는 문제)
+    if (ballMatRef.current) {
+      const me = localPlayerRef.current;
+      const ax = camera.position.x, ay = camera.position.y, az = camera.position.z;
+      const bx = me.x - ax, by = (me.y || 0) + 1.0 - ay, bz = me.z - az;
+      const cx = smoothX.current - ax, cy = r - ay, cz = smoothZ.current - az;
+      const len2 = bx * bx + by * by + bz * bz || 1;
+      const t = (cx * bx + cy * by + cz * bz) / len2;
+      let target = 1;
+      if (r > 0.45 && t > 0 && t < 0.98) {
+        const qx = cx - bx * t, qy = cy - by * t, qz = cz - bz * t;
+        if (qx * qx + qy * qy + qz * qz < (r * 0.98) * (r * 0.98)) target = 0.32;
+      }
+      fadeRef.current += (target - fadeRef.current) * Math.min(1, dt * 10);
+      const m = ballMatRef.current;
+      const faded = fadeRef.current < 0.985;
+      if (m.transparent !== faded) {
+        m.transparent = faded;
+        m.depthWrite = !faded;
+        m.needsUpdate = true;
+      }
+      m.opacity = faded ? fadeRef.current : 1;
+    }
 
     const isCoop = live.pushers.length >= 2;
     const canCarve = r >= CARVE_MIN_RADIUS;
@@ -174,6 +200,7 @@ export const SnowballMesh: React.FC<SnowballMeshProps> = ({ ball }) => {
       <mesh ref={sphereRef} castShadow receiveShadow>
         <icosahedronGeometry args={[1, 3]} />
         <meshStandardMaterial
+          ref={ballMatRef}
           map={textures.snowAlbedo}
           bumpMap={textures.snowBump}
           bumpScale={0.035}
