@@ -83,6 +83,48 @@ function computeBridgeSpot(
   };
 }
 
+// 던진 눈덩이가 쌓은 블록에 맞았는지 (블록의 실제 크기·방향·기울기 기준, 아치 구멍은 통과)
+const SNOWBALL_R = 0.12;
+function snowballHitsBlock(
+  pb: { x: number; y: number; z: number; rotY: number; tiltX?: number; shape: string },
+  x: number,
+  y: number,
+  z: number
+): boolean {
+  const dx = x - pb.x;
+  const dy = y - pb.y;
+  const dz = z - pb.z;
+  if (dx * dx + dz * dz > 1.6 || Math.abs(dy) > 1.0) return false;
+  const c = Math.cos(pb.rotY);
+  const s = Math.sin(pb.rotY);
+  const lx = dx * c - dz * s;
+  const lz0 = dx * s + dz * c;
+  const ct = Math.cos(pb.tiltX || 0);
+  const st = Math.sin(pb.tiltX || 0);
+  const ly = dy * ct + lz0 * st;
+  const lz = -dy * st + lz0 * ct;
+  const W = BLOCK_UNIT.width;
+  const H = BLOCK_UNIT.height;
+  const D = BLOCK_UNIT.depth;
+  const r = SNOWBALL_R;
+  if (pb.shape === 'dome') {
+    const R = W * 0.55;
+    const cy = -H * 0.35;
+    if (ly < cy - r) return false;
+    const ex = lx / (R + r);
+    const ey = (ly - cy) / (R * 0.85 + r);
+    const ez = lz / (R + r);
+    return ex * ex + ey * ey + ez * ez < 1;
+  }
+  if (Math.abs(lx) > W / 2 + r || Math.abs(ly) > H / 2 + r || Math.abs(lz) > D / 2 + r) return false;
+  if (pb.shape === 'arch') {
+    // 아치 아래 빈 공간은 통과
+    const archR = W * 0.31;
+    if (Math.abs(lx) < archR - r && ly < -H / 2 + H * 0.56 - r) return false;
+  }
+  return true;
+}
+
 export const GameController: React.FC = () => {
   const {
     joined,
@@ -513,61 +555,74 @@ export const GameController: React.FC = () => {
     if (thrownRef.current.length > 0) {
       const alive = [];
       for (const tb of thrownRef.current) {
+        const px = tb.x;
+        const py = tb.y;
+        const pz = tb.z;
         tb.x += tb.vx * dt;
         tb.y += tb.vy * dt;
         tb.z += tb.vz * dt;
         tb.vy -= 12.5 * dt;
         let hit = false;
 
-        // Check player hits (authoritative by thrower so each hit broadcasts cleanly once!)
-        for (const p of Object.values(playersRef.current)) {
-          if (
-            p.id !== tb.fromId &&
-            Math.hypot(p.x - tb.x, p.z - tb.z) < 0.85 &&
-            tb.y >= p.y - 0.1 &&
-            tb.y <= p.y + 1.95
-          ) {
-            emitSnowVfx(tb.x, tb.y, tb.z, 'splat');
-            if (tb.fromId === me.id || tb.fromId.startsWith('npc-')) {
-              reportSnowballHit({
-                targetId: p.id,
-                fromId: tb.fromId,
-                vx: tb.vx,
-                vz: tb.vz,
-                x: tb.x,
-                y: tb.y,
-                z: tb.z,
-              });
+        // 이번 프레임에 지나간 길을 잘게 나눠 확인 (빠른 공이 블록을 뚫고 지나가지 않게)
+        const seg = Math.hypot(tb.x - px, tb.y - py, tb.z - pz);
+        const steps = Math.max(1, Math.min(6, Math.ceil(seg / 0.14)));
+        for (let k = 1; k <= steps && !hit; k++) {
+          const t = k / steps;
+          const sx = px + (tb.x - px) * t;
+          const sy = py + (tb.y - py) * t;
+          const sz = pz + (tb.z - pz) * t;
+
+          // 1) 쌓은 블록 먼저: 블록 뒤에 숨은 사람은 안 맞음
+          for (const pb of placedBlocksRef.current) {
+            if (snowballHitsBlock(pb, sx, sy, sz)) {
+              tb.x = sx;
+              tb.y = sy;
+              tb.z = sz;
+              sound.playSplat();
+              emitSnowVfx(sx, sy, sz, 'splat');
+              hit = true;
+              break;
             }
-            hit = true;
-            break;
           }
-        }
-        if (hit) continue;
+          if (hit) break;
 
-        // Fun snow-poof bounce when hitting snowmen!
-        for (const sm of snowmenRef.current) {
-          const smR = (sm.tiers[0]?.radius ?? 0.7) * (sm.meltScale ?? 1);
-          if (Math.hypot(sm.x - tb.x, sm.z - tb.z) < smR + 0.25 && tb.y < smR * 3.2) {
-            sound.playHitConfirm();
-            emitSnowVfx(tb.x, tb.y, tb.z, 'splat');
-            emitSnowVfx(tb.x, tb.y + 0.15, tb.z, 'merge');
-            hit = true;
-            break;
+          // 2) 사람 (던진 사람 화면에서 판정해 한 번만 전송)
+          for (const p of Object.values(playersRef.current)) {
+            if (
+              p.id !== tb.fromId &&
+              Math.hypot(p.x - sx, p.z - sz) < 0.85 &&
+              sy >= p.y - 0.1 &&
+              sy <= p.y + 1.95
+            ) {
+              emitSnowVfx(sx, sy, sz, 'splat');
+              if (tb.fromId === me.id || tb.fromId.startsWith('npc-')) {
+                reportSnowballHit({
+                  targetId: p.id,
+                  fromId: tb.fromId,
+                  vx: tb.vx,
+                  vz: tb.vz,
+                  x: sx,
+                  y: sy,
+                  z: sz,
+                });
+              }
+              hit = true;
+              break;
+            }
           }
-        }
-        if (hit) continue;
+          if (hit) break;
 
-        // Check placed snow block impacts
-        for (const pb of placedBlocksRef.current) {
-          if (
-            Math.hypot(pb.x - tb.x, pb.z - tb.z) < 0.56 &&
-            Math.abs(pb.y - tb.y) < 0.34
-          ) {
-            sound.playSplat();
-            emitSnowVfx(tb.x, tb.y, tb.z, 'splat');
-            hit = true;
-            break;
+          // 3) 눈사람에 맞으면 폭신하게 터짐
+          for (const sm of snowmenRef.current) {
+            const smR = (sm.tiers[0]?.radius ?? 0.7) * (sm.meltScale ?? 1);
+            if (Math.hypot(sm.x - sx, sm.z - sz) < smR + 0.25 && sy < smR * 3.2) {
+              sound.playHitConfirm();
+              emitSnowVfx(sx, sy, sz, 'splat');
+              emitSnowVfx(sx, sy + 0.15, sz, 'merge');
+              hit = true;
+              break;
+            }
           }
         }
         if (hit) continue;
