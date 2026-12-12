@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import {
+  AtSign,
+  Music2,
   Copy,
   Check,
   Share2,
@@ -110,8 +112,29 @@ export const InviteModal: React.FC<InviteModalProps> = ({ open, onClose }) => {
   };
 
   const handleXShare = () => {
+    track('invite_share');
     const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(inviteUrl)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
+  };
+
+  // 스레드: 공식 글쓰기 링크로 문구+초대 링크를 채워서 열기
+  const handleThreadsShare = () => {
+    track('invite_share');
+    const text = `${shareText}\n${inviteUrl}`;
+    window.open(`https://www.threads.net/intent/post?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  // 틱톡: 웹 공유 기능이 없어서 문구+링크를 복사한 뒤 앱(모바일) 또는 웹(PC)을 열기
+  const handleTiktokShare = async () => {
+    await copyInvite({
+      title: '틱톡용 초대 문구를 복사했어요!',
+      subtitle: '틱톡 DM이나 영상 설명에 붙여넣기 하세요!',
+    });
+    if (/iPhone|iPad|Android/i.test(navigator.userAgent)) {
+      window.location.href = 'snssdk1233://';
+    } else {
+      window.open('https://www.tiktok.com/', '_blank', 'noopener,noreferrer');
+    }
   };
 
   return (
@@ -193,6 +216,20 @@ export const InviteModal: React.FC<InviteModalProps> = ({ open, onClose }) => {
               <Send size={17} />
             </span>
             <span>X</span>
+          </button>
+
+          <button type="button" className="st-share-tile threads" onClick={handleThreadsShare}>
+            <span className="st-share-circle">
+              <AtSign size={18} />
+            </span>
+            <span>스레드</span>
+          </button>
+
+          <button type="button" className="st-share-tile tiktok" onClick={handleTiktokShare}>
+            <span className="st-share-circle">
+              <Music2 size={18} />
+            </span>
+            <span>틱톡</span>
           </button>
         </div>
 
