@@ -1900,6 +1900,12 @@ setProps(next);
     }
   }, [isOnline, pushToast, setPlacedBlocksSynced, updateLocalCarrying]);
 
+  // 연타 대응: 다음 동작을 즉시 반영 (GameController의 0.11초 주기 재계산을 기다리지 않음)
+  const applyInstantAction = useCallback((next: ContextAction) => {
+    contextActionRef.current = next;
+    setContextAction(next);
+  }, []);
+
   const triggerPrimaryAction = useCallback(() => {
     sound.unlock();
     const action = contextActionRef.current;
@@ -1941,6 +1947,13 @@ setProps(next);
         if (isOnline && socketRef.current?.connected) {
           socketRef.current.emit('snowball:create', ball);
         }
+        applyInstantAction({
+          type: 'pickup_snowball',
+          label: '눈덩이 들기',
+          accent: '#5caee8',
+          subtext: '밀면 더 커져요',
+          targetId: ball.id,
+        });
         break;
       }
 
@@ -2089,6 +2102,7 @@ setProps(next);
           setSnowballsSynced((prev) => prev.filter((b) => b.id !== ball.id));
         }
         updateLocalCarrying({ kind: 'snowball', radius: ball.radius });
+        applyInstantAction({ type: 'throw_snowball', label: '눈 던지기', accent: '#4db8e8', subtext: '친구에게 톡!' });
         break;
       }
 
@@ -2137,6 +2151,11 @@ setProps(next);
         if (isOnline && socketRef.current?.connected) {
           socketRef.current.emit('snowball:throw', tb);
         }
+        applyInstantAction(
+          Math.hypot(me.x, me.z) < PLAZA_RADIUS
+            ? { type: 'none', label: '눈밭으로 이동', accent: '#7892b0', subtext: '타일 밖에서 눈 뭉치기' }
+            : { type: 'make_snowball', label: '눈 뭉치기', accent: '#4db8e8', subtext: '굴릴수록 커져요' }
+        );
         break;
       }
 
@@ -2146,6 +2165,7 @@ setProps(next);
       }
     }
   }, [
+    applyInstantAction,
     dropCarrying,
     isOnline,
     placeBlockAtPreview,
