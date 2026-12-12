@@ -181,11 +181,17 @@ const HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
 const ALLOWED_ORIGINS = new Set(['https://select.uxo.kr']);
 
 function isAllowedOrigin(origin: string | null, url: URL): boolean {
-  if (!origin) {
-    // Allow missing Origin only on local dev loopback
-    return url.hostname === 'localhost' || url.hostname === '127.0.0.1';
-  }
+  // 인앱 브라우저(인스타·카카오·네이버·페북 등)는 Origin을 빼거나 'null'로 보내기도 함 → 허용
+  // (쿠키·로그인을 쓰지 않아 다른 사이트에서 연결해도 위험 없음, 연결 폭주는 IP·메시지 제한이 막음)
+  if (!origin || origin === 'null') return true;
   if (ALLOWED_ORIGINS.has(origin)) return true;
+  try {
+    const o = new URL(origin);
+    // http로 열린 경우(인앱 브라우저가 https로 안 바꿔줄 때)도 같은 사이트면 허용
+    if (o.hostname === 'select.uxo.kr' || o.hostname === url.hostname) return true;
+  } catch {
+    return false;
+  }
   if (/^https:\/\/[a-z0-9-]+\.workers\.dev$/i.test(origin)) return true;
   if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
   return false;
@@ -2186,6 +2192,19 @@ export default {
       : pathname;
     const clientIp = request.headers.get('cf-connecting-ip') || 'local';
 
+    // 인앱 브라우저가 http로 열면 https로 보내기 (웹소켓 연결 제외)
+    if (
+      url.protocol === 'http:' &&
+      url.hostname !== 'localhost' &&
+      url.hostname !== '127.0.0.1' &&
+      request.headers.get('Upgrade') !== 'websocket' &&
+      (request.method === 'GET' || request.method === 'HEAD')
+    ) {
+      const to = new URL(request.url);
+      to.protocol = 'https:';
+      return Response.redirect(to.toString(), 301);
+    }
+
     // 0. 관리자 대시보드 (페이지는 껍데기, 데이터는 비밀 키 필요)
     if (stripped === '/admin' || stripped === '/admin/') {
       const resp = new Response(ADMIN_PAGE_HTML, {
@@ -2312,7 +2331,7 @@ export default {
 
     if ((stripped === '/api/birthday' || stripped === '/api/birthday/custom') && request.method === 'POST') {
       const origin = request.headers.get('Origin');
-      if (!isAllowedOrigin(origin, url)) {
+      if (!origin || origin === 'null' || !isAllowedOrigin(origin, url)) {
         return addSecurityHeaders(Response.json({ ok: false, error: 'Forbidden origin' }, { status: 403 }));
       }
       const cl = Number(request.headers.get('content-length') || '0');
