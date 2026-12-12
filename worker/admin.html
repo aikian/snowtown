@@ -342,11 +342,14 @@
     const avgDau = d.dailyVisitors.reduce((a, r) => a + r.n, 0) / dayCount;
     const sessions = sum.session || 0, sessSec = sum.session_sec || 0;
     const joins = sum.join || 0, pv = sum.page_view || 0;
+    // 대시보드 도입 전 기록: 고른 기간이 추적 시작 시점을 포함하면 합쳐서 보여줌
+    const pre = d.pre && d.pre.start >= now - d.days * 86400000 && (d.pre.visits || d.pre.playSec || d.pre.players) ? d.pre : null;
+    const preNote = (t) => (pre ? ` · <span style="color:#8ec5ff">${t}</span>` : '');
     $('kpiTiles').innerHTML =
-      tile('순방문자', fmt(uniq) + '<span style="font-size:15px;color:var(--text-secondary)">명</span>', `재방문 ${fmt(ret)}명 (${uniq ? Math.round(ret / uniq * 100) : 0}%)`) +
+      tile('순방문자', fmt(uniq + (pre ? pre.players : 0)) + '<span style="font-size:15px;color:var(--text-secondary)">명</span>', `재방문 ${fmt(ret)}명` + preNote(`추적 전 ${fmt(pre ? pre.players : 0)}명 포함(이름 기준 추정)`)) +
       tile('일평균 방문자(DAU)', fmt(avgDau), `신규 ${fmt(sum.visitor_new || 0)} · 재방문 ${fmt(sum.visitor_returning || 0)}`) +
-      tile('입장 수', fmt(joins), `와이파이 방 ${fmt(sum.join_local || 0)}`) +
-      tile('총 플레이 시간', hours(sessSec), `끝난 세션 ${fmt(sessions)}회`) +
+      tile('입장 수', fmt(joins + (pre ? pre.visits : 0)), `와이파이 방 ${fmt(sum.join_local || 0)}` + preNote(`추적 전 ${fmt(pre ? pre.visits : 0)}회 포함`)) +
+      tile('총 플레이 시간', hours(sessSec + (pre ? pre.playSec : 0)), `끝난 세션 ${fmt(sessions)}회` + preNote(`추적 전 ${hours(pre ? pre.playSec : 0)} 포함`)) +
       tile('평균 플레이 시간', sessions ? mins(sessSec / sessions) : '-', '세션 1회당') +
       tile('최고 동시접속', fmt(peakMax) + '<span style="font-size:15px;color:var(--text-secondary)">명</span>', '기간 중 가장 붐빈 순간') +
       tile('페이지 방문', fmt(pv), pv ? `입장 전환 ${Math.round(Math.min(1, joins / pv) * 100)}%` : '입장 전환 -');

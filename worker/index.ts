@@ -802,6 +802,61 @@ export class SnowRoomDO extends DurableObject<Env> {
     if (this.trackDedupe.size > 5000) this.trackDedupe.clear();
   }
 
+  // 지표 추적을 켜기 전(대시보드 도입 전) 기록을 한 번 계산해서 고정 저장
+  // - 방문·플레이 시간: 누적 통계(전체) - 추적 시작 후 쌓인 값
+  // - 플레이어 수: 추적 전에 만든 눈사람·블록·생일 축하의 이름 기준 (중복 이름 제외, 안내·테스트 이름 제외)
+  private getPreTracking(): { start: number; visits: number; playSec: number; players: number } | null {
+    try {
+      const saved = this.ctx.storage.sql
+        .exec<{ v: string }>('SELECT v FROM kv_state WHERE k = ?', 'pre_tracking_v1')
+        .toArray()[0];
+      if (saved) return JSON.parse(saved.v);
+      const start = this.ctx.storage.sql
+        .exec<{ b: number | null }>('SELECT MIN(bucket) AS b FROM metrics_hourly')
+        .toArray()[0]?.b;
+      if (!start) return null;
+      const sums: Record<string, number> = {};
+      for (const r of this.ctx.storage.sql
+        .exec<{ metric: string; v: number }>(
+          "SELECT metric, SUM(value) AS v FROM metrics_hourly WHERE metric IN ('join','session_sec') GROUP BY metric"
+        )
+        .toArray()) {
+        sums[r.metric] = Number(r.v) || 0;
+      }
+      const g = this.loadGlobalStats();
+      const skip = new Set(['마을안내', '스노우타운QA', '점검', '']);
+      const names = new Set<string>();
+      const add = (n: unknown, at: unknown) => {
+        const name = String(n || '').trim();
+        if (!skip.has(name) && Number(at) > 0 && Number(at) < start) names.add(name);
+      };
+      if (this.room) {
+        for (const sm of this.room.snowmen) add(sm.creatorName, sm.createdAt);
+        for (const b of this.room.placedBlocks) {
+          if (String(b.id).startsWith('pb-init-') || String(b.id).startsWith(SHOWCASE_PREFIX)) continue;
+          add(b.builderName, b.createdAt);
+        }
+      }
+      for (const r of this.ctx.storage.sql
+        .exec<{ sender: string; created_at: number }>('SELECT sender, created_at FROM birthday_messages')
+        .toArray()) {
+        add(r.sender, r.created_at);
+      }
+      const pre = {
+        start,
+        visits: Math.max(0, g.totalVisits - (sums.join || 0)),
+        playSec: Math.max(0, g.totalPlaySeconds - (sums.session_sec || 0)),
+        players: names.size,
+      };
+      if (this.room) {
+        this.ctx.storage.sql.exec('INSERT OR REPLACE INTO kv_state (k, v) VALUES (?, ?)', 'pre_tracking_v1', JSON.stringify(pre));
+      }
+      return pre;
+    } catch {
+      return null;
+    }
+  }
+
   // RPC (중앙): 대시보드 데이터
   async getAdminDashboard(days: number) {
     const now = Date.now();
@@ -852,6 +907,7 @@ export class SnowRoomDO extends DurableObject<Env> {
       birthdays: bdays,
       world,
       global: this.computeLiveGlobalStats(),
+      pre: this.getPreTracking(),
     };
   }
 
