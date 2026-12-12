@@ -8,11 +8,16 @@ import { AdPopupModal } from './components/ui/AdPopupModal';
 import { BirthdayModal } from './components/ui/BirthdayModal';
 import { AboutPage } from './components/ui/AboutPage';
 import { sound } from './utils/sound';
+import { trackPageViewOnce } from './utils/track';
 
 const SnowPartyApp: React.FC = () => {
   const { joined, aboutOpen } = useGame();
 
   // Unlock Christmas BGM & winter audio seamlessly on the very first touch/click/key
+  useEffect(() => {
+    trackPageViewOnce();
+  }, []);
+
   useEffect(() => {
     const wakeAudio = () => {
       sound.unlock();

@@ -3,6 +3,7 @@ import { ArrowRight, Check, Copy, ExternalLink, Mail, Sparkles, X } from 'lucide
 import { useGame } from '../../store/useGameStore';
 import { formatKoreanPlayTime, formatKoreanVisits } from '../../utils/formatStats';
 import { sound } from '../../utils/sound';
+import { track } from '../../utils/track';
 
 const CONTACT_EMAIL = 'uxostd@gmail.com';
 
@@ -13,6 +14,7 @@ export const AdPopupModal: React.FC = () => {
 
   useEffect(() => {
     setCopiedEmail(false);
+    if (activeAdPopup?.id) track('ad_click', { id: activeAdPopup.id });
   }, [activeAdPopup]);
 
   useEffect(() => {
@@ -67,6 +69,7 @@ export const AdPopupModal: React.FC = () => {
       document.body.removeChild(ta);
     }
     setCopiedEmail(true);
+    track('email_copy');
     window.setTimeout(() => setCopiedEmail(false), 2400);
   };
 

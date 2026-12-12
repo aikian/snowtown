@@ -9,11 +9,13 @@
 import { DurableObject } from 'cloudflare:workers';
 import { EmailMessage } from 'cloudflare:email';
 import { makeShowcaseIgloo, SHOWCASE_PREFIX } from '../src/utils/showcaseIgloo';
+import { ADMIN_PAGE_HTML } from './adminPage';
 
 export interface Env {
   SNOW_ROOM: DurableObjectNamespace<SnowRoomDO>;
   ASSETS?: Fetcher;
   MAIL?: { send(message: EmailMessage): Promise<void> };
+  ADMIN_KEY?: string;
 }
 
 const MAIL_FROM = 'snowtown@uxostd.com';
@@ -196,6 +198,11 @@ function clampNum(v: unknown, min: number, max: number, fallback = 0): number {
   return Math.max(min, Math.min(max, n));
 }
 
+// 한국 시간 기준 날짜 (YYYY-MM-DD)
+function kstDay(ms: number): string {
+  return new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
+}
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
@@ -256,6 +263,63 @@ async function hashIp(ip: string): Promise<string> {
   return Array.from(new Uint8Array(buf).slice(0, 8), (b) => b.toString(16).padStart(2, '0'))
     .join('')
     .toUpperCase();
+}
+
+// ---- 웹 이벤트 분류 (기기·인앱·유입) ----
+function classifyUa(ua: string): { dev: string; app: string | null } {
+  const u = (ua || '').toLowerCase();
+  const dev = /ipad|tablet/.test(u) ? 'tablet' : /mobi|iphone|android/.test(u) ? 'mobile' : 'desktop';
+  const app = /kakaotalk/.test(u)
+    ? 'kakao'
+    : /instagram/.test(u)
+      ? 'instagram'
+      : /fban|fbav/.test(u)
+        ? 'facebook'
+        : /naver\(inapp|naver/.test(u)
+          ? 'naver'
+          : /threads|barcelona/.test(u)
+            ? 'threads'
+            : /daangn/.test(u)
+              ? 'daangn'
+              : null;
+  return { dev, app };
+}
+
+function classifyRef(ref: string): string {
+  let host = '';
+  try {
+    host = new URL(ref).hostname.toLowerCase();
+  } catch {
+    return 'direct';
+  }
+  if (!host || host.endsWith('uxo.kr')) return 'direct';
+  const map: Array<[RegExp, string]> = [
+    [/kakao/, 'kakao'],
+    [/instagram/, 'instagram'],
+    [/threads/, 'threads'],
+    [/naver/, 'naver'],
+    [/google/, 'google'],
+    [/daangn|karrot/, 'daangn'],
+    [/(^|\.)(t\.co|x\.com|twitter\.com)$/, 'x'],
+    [/youtube|youtu\.be/, 'youtube'],
+    [/facebook|fb\./, 'facebook'],
+    [/itch\.io/, 'itch'],
+  ];
+  for (const [re, name] of map) if (re.test(host)) return name;
+  return 'other';
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function isAdmin(request: Request, env: Env): Promise<boolean> {
+  const expected = env.ADMIN_KEY || '';
+  const given = request.headers.get('x-admin-key') || '';
+  if (expected.length < 16 || !given) return false;
+  // 길이·타이밍 차이를 줄이기 위해 해시끼리 비교
+  return (await sha256Hex(given)) === (await sha256Hex(expected));
 }
 
 async function hashIpToNetCode(ip: string): Promise<string> {
@@ -359,6 +423,7 @@ interface SocketMeta {
   queued: boolean;
   joinedAt?: number;
   lastStatsAt?: number;
+  sessionCounted?: boolean;
   queuedName?: string;
   queuedAppearance?: any;
   player?: any;
@@ -413,6 +478,27 @@ export class SnowRoomDO extends DurableObject<Env> {
           review_token TEXT NOT NULL DEFAULT '',
           ip_hash TEXT NOT NULL,
           created_at INTEGER NOT NULL
+        );
+      `);
+      // ---- 관리자 대시보드용 지표 테이블 (중앙 OPEN DO에서만 실제로 쌓임) ----
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS metrics_hourly (
+          bucket INTEGER NOT NULL,
+          metric TEXT NOT NULL,
+          value INTEGER NOT NULL,
+          PRIMARY KEY (bucket, metric)
+        );
+        CREATE TABLE IF NOT EXISTS visitors_daily (
+          day TEXT NOT NULL,
+          vid TEXT NOT NULL,
+          PRIMARY KEY (day, vid)
+        );
+        CREATE TABLE IF NOT EXISTS room_live (
+          room TEXT PRIMARY KEY,
+          mode TEXT NOT NULL,
+          online INTEGER NOT NULL,
+          queued INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
         );
       `);
       // 운영 중 남은 관리자 테스트 생일 메시지 정리
@@ -493,6 +579,159 @@ export class SnowRoomDO extends DurableObject<Env> {
     } catch {
       // Ignore transient storage serialization edge
     }
+  }
+
+  // ===================== 관리자 대시보드 지표 =====================
+  private metricDelta: Record<string, number> = {};
+  private trackDedupe = new Map<string, number>();
+
+  private bump(name: string, n = 1) {
+    this.metricDelta[name] = (this.metricDelta[name] || 0) + n;
+  }
+
+  // 방 서버 → 중앙(OPEN) 서버로 현재 인원과 누적 카운터 보고
+  private async flushMetrics() {
+    const room = this.room;
+    if (!room) return;
+    const active = this.getActiveSockets();
+    const online = active.filter((a) => a.meta.joined).length;
+    const queued = active.filter((a) => a.meta.queued).length;
+    const counters = this.metricDelta;
+    this.metricDelta = {};
+    try {
+      if (room.roomCode === OPEN_ROOM_CODE) {
+        await this.reportRoom(room.roomCode, room.networkMode, online, queued, counters);
+      } else {
+        await this.env.SNOW_ROOM.getByName(OPEN_ROOM_CODE).reportRoom(room.roomCode, room.networkMode, online, queued, counters);
+      }
+    } catch {
+      for (const [k, v] of Object.entries(counters)) this.bump(k, v);
+    }
+  }
+
+  private addHourly(bucket: number, metric: string, value: number, mode: 'add' | 'max' = 'add') {
+    if (!/^[a-z0-9_:.-]{1,48}$/.test(metric)) return;
+    const v = Math.max(0, Math.min(1e9, Math.floor(Number(value) || 0)));
+    if (v <= 0 && mode === 'add') return;
+    this.ctx.storage.sql.exec(
+      mode === 'add'
+        ? 'INSERT INTO metrics_hourly (bucket, metric, value) VALUES (?, ?, ?) ON CONFLICT(bucket, metric) DO UPDATE SET value = value + excluded.value'
+        : 'INSERT INTO metrics_hourly (bucket, metric, value) VALUES (?, ?, ?) ON CONFLICT(bucket, metric) DO UPDATE SET value = MAX(value, excluded.value)',
+      bucket,
+      metric,
+      v
+    );
+  }
+
+  // RPC (중앙): 방 상태 + 카운터 수신
+  async reportRoom(room: string, mode: string, online: number, queued: number, counters: Record<string, number>) {
+    const now = Date.now();
+    const bucket = Math.floor(now / 3600000) * 3600000;
+    const cleanRoom = cleanText(room, 24, 'OPEN');
+    this.ctx.storage.sql.exec(
+      'INSERT OR REPLACE INTO room_live (room, mode, online, queued, updated_at) VALUES (?, ?, ?, ?, ?)',
+      cleanRoom,
+      mode === 'local' ? 'local' : 'server',
+      Math.max(0, Math.floor(online) || 0),
+      Math.max(0, Math.floor(queued) || 0),
+      now
+    );
+    for (const [k, v] of Object.entries(counters || {})) this.addHourly(bucket, k, v);
+    const total = this.ctx.storage.sql
+      .exec<{ t: number }>('SELECT COALESCE(SUM(online), 0) AS t FROM room_live WHERE updated_at > ?', now - 120000)
+      .toArray()[0]?.t ?? 0;
+    this.addHourly(bucket, 'ccu_peak', total, 'max');
+    if (Math.random() < 0.02) {
+      this.ctx.storage.sql.exec('DELETE FROM metrics_hourly WHERE bucket < ?', now - 120 * 86400000);
+      this.ctx.storage.sql.exec('DELETE FROM visitors_daily WHERE day < ?', kstDay(now - 120 * 86400000));
+      this.ctx.storage.sql.exec('DELETE FROM room_live WHERE updated_at < ?', now - 86400000);
+    }
+    return { ok: true };
+  }
+
+  // RPC (중앙): 순방문자 기록 (익명 IP 해시, 하루 1번)
+  async recordVisitor(vid: string) {
+    const now = Date.now();
+    const day = kstDay(now);
+    const clean = cleanText(vid, 40, '');
+    if (!clean) return;
+    const seenBefore = this.ctx.storage.sql
+      .exec<{ c: number }>('SELECT COUNT(*) AS c FROM visitors_daily WHERE vid = ?', clean)
+      .toArray()[0]?.c ?? 0;
+    const already = this.ctx.storage.sql
+      .exec<{ c: number }>('SELECT COUNT(*) AS c FROM visitors_daily WHERE day = ? AND vid = ?', day, clean)
+      .toArray()[0]?.c ?? 0;
+    if (already) return;
+    this.ctx.storage.sql.exec('INSERT OR IGNORE INTO visitors_daily (day, vid) VALUES (?, ?)', day, clean);
+    const bucket = Math.floor(now / 3600000) * 3600000;
+    this.addHourly(bucket, seenBefore ? 'visitor_returning' : 'visitor_new', 1);
+  }
+
+  // RPC (중앙): 웹페이지 이벤트(페이지뷰·광고 클릭 등) — 같은 사람의 같은 이벤트는 30초에 1번만
+  async trackEvents(vid: string, events: Array<[string, number]>) {
+    const now = Date.now();
+    const bucket = Math.floor(now / 3600000) * 3600000;
+    if (!events.length) return;
+    // 묶음의 첫 이벤트(페이지뷰·광고 클릭 등) 기준으로 중복을 막아 기기·유입 수와 어긋나지 않게
+    const key = `${vid}|${events[0][0]}|${events[1]?.[0] || ''}`;
+    const last = this.trackDedupe.get(key) || 0;
+    if (now - last < 30000) return;
+    this.trackDedupe.set(key, now);
+    for (const [name, n] of events.slice(0, 8)) this.addHourly(bucket, name, n);
+    if (this.trackDedupe.size > 5000) this.trackDedupe.clear();
+  }
+
+  // RPC (중앙): 대시보드 데이터
+  async getAdminDashboard(days: number) {
+    const now = Date.now();
+    const d = Math.max(1, Math.min(90, Math.floor(days) || 30));
+    const since = Math.floor((now - d * 86400000) / 3600000) * 3600000;
+    const hourly = this.ctx.storage.sql
+      .exec<{ bucket: number; metric: string; value: number }>(
+        'SELECT bucket, metric, value FROM metrics_hourly WHERE bucket >= ? ORDER BY bucket',
+        since
+      )
+      .toArray();
+    const sinceDay = kstDay(now - d * 86400000);
+    const dailyVisitors = this.ctx.storage.sql
+      .exec<{ day: string; n: number }>(
+        'SELECT day, COUNT(*) AS n FROM visitors_daily WHERE day > ? GROUP BY day ORDER BY day',
+        sinceDay
+      )
+      .toArray();
+    const uniqueInRange = this.ctx.storage.sql
+      .exec<{ n: number }>('SELECT COUNT(DISTINCT vid) AS n FROM visitors_daily WHERE day > ?', sinceDay)
+      .toArray()[0]?.n ?? 0;
+    const returningInRange = this.ctx.storage.sql
+      .exec<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM (SELECT vid FROM visitors_daily WHERE day > ? GROUP BY vid HAVING COUNT(*) >= 2)',
+        sinceDay
+      )
+      .toArray()[0]?.n ?? 0;
+    const rooms = this.ctx.storage.sql
+      .exec<{ room: string; mode: string; online: number; queued: number; updated_at: number }>(
+        'SELECT room, mode, online, queued, updated_at FROM room_live WHERE updated_at > ? ORDER BY room',
+        now - 120000
+      )
+      .toArray();
+    const bdays = this.ctx.storage.sql
+      .exec<{ status: string; n: number }>('SELECT status, COUNT(*) AS n FROM birthday_messages GROUP BY status')
+      .toArray();
+    const world = this.room
+      ? { snowmen: this.room.snowmen.length, placedBlocks: this.room.placedBlocks.length, snowballs: this.room.snowballs.length }
+      : null;
+    return {
+      now,
+      days: d,
+      hourly,
+      dailyVisitors,
+      uniqueInRange,
+      returningInRange,
+      rooms,
+      birthdays: bdays,
+      world,
+      global: this.computeLiveGlobalStats(),
+    };
   }
 
   // ---- Persistent Global Visitor & Playtime Stats (stored on central OPEN DO) ----
@@ -984,6 +1223,10 @@ export class SnowRoomDO extends DurableObject<Env> {
 
     meta.joined = true;
     meta.queued = false;
+    if (!opts.isReconnect) {
+      this.bump('join');
+      if (room.networkMode === 'local') this.bump('join_local');
+    }
     meta.joinedAt = now;
     meta.lastStatsAt = now;
     meta.player = player;
@@ -991,6 +1234,15 @@ export class SnowRoomDO extends DurableObject<Env> {
 
     // Record visit on central OPEN DO (only for fresh joins, not silent reconnects)
     const liveStats = await this.flushPlaytimeDelta(room.roomCode, opts.isReconnect ? 0 : 1);
+    if (!opts.isReconnect) {
+      try {
+        if (room.roomCode === OPEN_ROOM_CODE) await this.recordVisitor(meta.ipHash);
+        else await this.env.SNOW_ROOM.getByName(OPEN_ROOM_CODE).recordVisitor(meta.ipHash);
+      } catch {
+        // 지표 기록 실패는 게임에 영향 없음
+      }
+    }
+    await this.flushMetrics();
 
     // Register personalized invite ticket on central OPEN DO (pointing directly to this player's exact room!)
     const prefix = room.networkMode === 'local' ? 'WIFI' : 'OPEN';
@@ -1129,6 +1381,21 @@ export class SnowRoomDO extends DurableObject<Env> {
     const ev = parsed?.e;
     const d = parsed?.d ?? {};
     if (!ev || typeof ev !== 'string') return;
+    {
+      const metricName = (
+        {
+          'snowball:throw': 'throw',
+          'snowball:hit': 'hit',
+          'snowball:create': 'snowball',
+          'placedBlock:add': 'block',
+          'snowdraw:batch': 'draw',
+          'player:chat': 'chat',
+          'player:emote': 'emote',
+          'prop:pickup': 'prop',
+        } as Record<string, string>
+      )[ev];
+      if (metricName && meta.joined) this.bump(metricName);
+    }
 
     const room = this.ensureRoom(OPEN_ROOM_CODE, 'server', meta.ipHash);
 
@@ -1386,6 +1653,7 @@ export class SnowRoomDO extends DurableObject<Env> {
         }
         room.snowmen.push(cleanSm);
         this.broadcast('snowman:created', cleanSm);
+        this.bump('snowman');
         this.persistRoom(true);
         break;
       }
@@ -1592,6 +1860,10 @@ export class SnowRoomDO extends DurableObject<Env> {
         const deltaSec = meta.lastStatsAt ? Math.max(0, Math.min(3600, Math.floor((now - meta.lastStatsAt) / 1000))) : 0;
         meta.joined = false;
         meta.lastStatsAt = now;
+        if (meta.joinedAt) {
+          this.bump('session');
+          this.bump('session_sec', Math.min(4 * 3600, Math.max(0, Math.floor((now - meta.joinedAt) / 1000))));
+        }
         // Return a held prop back to the field if a player leaves holding one (1-to-1 conservation, never duplicates!)
         if (meta.player?.carrying?.kind === 'prop' && this.room && this.room.props.length < 18) {
           const carried = meta.player.carrying;
@@ -1617,6 +1889,7 @@ export class SnowRoomDO extends DurableObject<Env> {
         }
         this.broadcast('player:left', { id: meta.id }, meta.id);
         await this.tryPromoteQueue();
+        await this.flushMetrics();
       } else if (meta.queued) {
         meta.queued = false;
         this.setMeta(ws, meta);
@@ -1674,6 +1947,7 @@ export class SnowRoomDO extends DurableObject<Env> {
     // Flush active playtime & push real-time cumulative stats update to live billboards!
     const liveStats = await this.flushPlaytimeDelta(this.room.roomCode, 0);
     this.broadcast('stats:update', liveStats);
+    await this.flushMetrics();
 
     if (changed || this.dirtyState) {
       this.persistRoom(true);
@@ -1743,6 +2017,76 @@ export default {
       : pathname;
     const clientIp = request.headers.get('cf-connecting-ip') || 'local';
 
+    // 0. 관리자 대시보드 (페이지는 껍데기, 데이터는 비밀 키 필요)
+    if (stripped === '/admin' || stripped === '/admin/') {
+      const resp = new Response(ADMIN_PAGE_HTML, {
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Robots-Tag': 'noindex, nofollow',
+        },
+      });
+      return addSecurityHeaders(resp, true);
+    }
+
+    if (stripped === '/api/admin/metrics' && request.method === 'GET') {
+      if (!(await isAdmin(request, env))) {
+        return addSecurityHeaders(
+          Response.json({ ok: false, error: env.ADMIN_KEY ? 'unauthorized' : 'admin_key_not_set' }, { status: 401 })
+        );
+      }
+      const days = Number(url.searchParams.get('days') || 30);
+      const openStub = env.SNOW_ROOM.getByName(OPEN_ROOM_CODE);
+      const data = await openStub.getAdminDashboard(days);
+      // 방별 서버 응답 속도 측정 (서버 상태)
+      const probes = await Promise.all(
+        OPEN_CHANNELS.map(async (ch) => {
+          const t0 = Date.now();
+          try {
+            const st = await env.SNOW_ROOM.getByName(ch).getStatusStats();
+            return { room: ch, ok: true, ms: Date.now() - t0, online: st.online, queued: st.queueLength };
+          } catch {
+            return { room: ch, ok: false, ms: Date.now() - t0, online: 0, queued: 0 };
+          }
+        })
+      );
+      const resp = Response.json({ ok: true, ...data, probes });
+      const h = new Headers(resp.headers);
+      h.set('Cache-Control', 'no-store');
+      return addSecurityHeaders(new Response(resp.body, { status: 200, headers: h }));
+    }
+
+    // 0b. 웹 이벤트 수집 (페이지뷰·광고판 클릭·메일 복사 등) — 개인정보 없이 익명 집계만
+    if (stripped === '/api/track' && request.method === 'POST') {
+      const origin = request.headers.get('Origin');
+      if (!isAllowedOrigin(origin, url)) return new Response(null, { status: 204 });
+      let body: any = null;
+      try {
+        const raw = await request.text();
+        if (raw.length < 600) body = JSON.parse(raw);
+      } catch {
+        body = null;
+      }
+      const e = String(body?.e || '');
+      const events: Array<[string, number]> = [];
+      if (e === 'page_view') {
+        const { dev, app } = classifyUa(request.headers.get('User-Agent') || '');
+        events.push(['page_view', 1], [`dev_${dev}`, 1], [`ref_${classifyRef(String(body?.ref || ''))}`, 1]);
+        if (app) events.push([`app_${app}`, 1]);
+      } else if (e === 'ad_click') {
+        const id = cleanText(String(body?.id || ''), 32, '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+        events.push(['ad_click', 1]);
+        if (id) events.push([`ad:${id}`, 1]);
+      } else if (['about_view', 'email_copy', 'invite_share', 'install_click', 'birthday_open'].includes(e)) {
+        events.push([e, 1]);
+      }
+      if (events.length) {
+        const vid = await hashIp(clientIp);
+        await env.SNOW_ROOM.getByName(OPEN_ROOM_CODE).trackEvents(vid, events);
+      }
+      return new Response(null, { status: 204 });
+    }
+
     // 1. Live Cumulative Stats API (for About page & verification)
     if (stripped === '/api/stats') {
       const openStub = env.SNOW_ROOM.getByName(OPEN_ROOM_CODE);
@@ -1794,6 +2138,7 @@ export default {
       if (!result.ok) {
         return addSecurityHeaders(Response.json({ ok: false, error: result.error }, { status: result.status }));
       }
+      await openStub.trackEvents(ipHash, [[isCustom ? 'birthday_custom' : 'birthday', 1]]);
 
       const shareUrl = `${url.origin}${BASE_PATH}/?bday=${encodeURIComponent(result.item.id)}`;
       let emailSent = false;
@@ -1924,6 +2269,7 @@ export default {
       }
       const targetStub = env.SNOW_ROOM.getByName(inv.room_code);
       const targetStats = await targetStub.getStatusStats();
+      await openStub.trackEvents(callerIpHash, [['invite_open', 1]]);
       return addSecurityHeaders(
         Response.json({
           valid: true,

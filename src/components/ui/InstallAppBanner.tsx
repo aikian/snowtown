@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Copy, Check, Download, ExternalLink, Share, Smartphone, X } from 'lucide-react';
+import { track } from '../../utils/track';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -101,6 +102,7 @@ export const InstallAppBanner: React.FC = () => {
 
   const handleInstallClick = async () => {
     if (!deferredPrompt) return;
+    track('install_click');
     try {
       await deferredPrompt.prompt();
       const res = await deferredPrompt.userChoice;

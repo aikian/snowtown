@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useGame } from '../../store/useGameStore';
 import { LeafEmblem } from './ACIcons';
+import { track } from '../../utils/track';
 
 interface InviteModalProps {
   open: boolean;
@@ -37,6 +38,7 @@ export const InviteModal: React.FC<InviteModalProps> = ({ open, onClose }) => {
       : `☃️ 야 지금 스노우타운 들어와! 같이 초대형 눈사람 1위 찍고 이글루·눈싸움 한판 하자 🔥 ${myName}님이 기다리는 중 👇`;
 
   const copyInvite = async (customToast?: { title: string; subtitle: string }) => {
+    track('invite_share');
     try {
       await navigator.clipboard.writeText(inviteUrl);
       setCopied(true);

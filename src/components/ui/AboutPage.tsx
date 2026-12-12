@@ -15,6 +15,7 @@ import { getApiBase, useGame } from '../../store/useGameStore';
 import { GlobalStats } from '../../types/game';
 import { formatKoreanPlayTime, formatKoreanVisits } from '../../utils/formatStats';
 import { sound } from '../../utils/sound';
+import { track } from '../../utils/track';
 
 const CONTACT_EMAIL = 'uxostd@gmail.com';
 const CONTACT_MAILTO =
@@ -69,11 +70,16 @@ export const AboutPage: React.FC = () => {
         document.body.removeChild(ta);
       }
       setCopiedEmail(true);
+      track('email_copy');
       window.setTimeout(() => setCopiedEmail(false), 2400);
     } catch {
       window.location.href = CONTACT_MAILTO;
     }
   };
+
+  useEffect(() => {
+    if (aboutOpen) track('about_view');
+  }, [aboutOpen]);
 
   useEffect(() => {
     if (!aboutOpen) return;
