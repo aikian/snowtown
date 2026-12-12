@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { GameProvider, useGame } from './store/useGameStore';
-import { GameScene } from './components/scene/GameScene';
+// 3D 장면은 따로 받아서 로비 화면이 먼저 뜨게
+const GameScene = lazy(() => import('./components/scene/GameScene').then((m) => ({ default: m.GameScene })));
 import { LobbyOverlay } from './components/ui/LobbyOverlay';
 import { MobileHUD } from './components/ui/MobileHUD';
 import { InstallAppBanner } from './components/ui/InstallAppBanner';
@@ -34,7 +35,9 @@ const SnowPartyApp: React.FC = () => {
 
   return (
     <div className="app-shell">
-      <GameScene />
+      <Suspense fallback={null}>
+        <GameScene />
+      </Suspense>
       {joined ? <MobileHUD /> : <LobbyOverlay />}
       <AdPopupModal />
       <BirthdayModal />

@@ -151,7 +151,8 @@ const OPEN_CHANNELS = Array.from({ length: MAX_OPEN_CHANNELS }, (_, i) =>
 const SOFT_OPEN_PLAYERS = 30;
 const MAX_OPEN_PLAYERS = 40;
 
-const MAX_SOCKETS_PER_IP = 6;
+const MAX_SOCKETS_PER_IP = 24; // 같은 와이파이(학교·카페·집)에서 여럿이 들어올 수 있게
+const STALE_UNJOINED_MS = 30000; // 입장 안 하고 남은 연결은 30초 뒤 정리
 const MAX_MSG_BYTES = 4096;
 const MAX_MSGS_PER_SEC = 28;
 const WORLD_BOUND = 115;
@@ -454,6 +455,7 @@ interface SocketMeta {
   ipHash: string;
   joined: boolean;
   queued: boolean;
+  connectedAt?: number;
   joinedAt?: number;
   lastStatsAt?: number;
   sessionCounted?: boolean;
@@ -616,6 +618,9 @@ export class SnowRoomDO extends DurableObject<Env> {
 
   // ===================== 관리자 대시보드 지표 =====================
   private metricDelta: Record<string, number> = {};
+  private lastReportMs = 0;
+  private roomMs = new Map<string, number>();
+  private roomReserved = new Map<string, { n: number; at: number }>();
   private trackDedupe = new Map<string, number>();
 
   private bump(name: string, n = 1) {
@@ -633,9 +638,11 @@ export class SnowRoomDO extends DurableObject<Env> {
     this.metricDelta = {};
     try {
       if (room.roomCode === OPEN_ROOM_CODE) {
-        await this.reportRoom(room.roomCode, room.networkMode, online, queued, counters);
+        await this.reportRoom(room.roomCode, room.networkMode, online, queued, counters, 0);
       } else {
-        await this.env.SNOW_ROOM.getByName(OPEN_ROOM_CODE).reportRoom(room.roomCode, room.networkMode, online, queued, counters);
+        const t0 = Date.now();
+        await this.env.SNOW_ROOM.getByName(OPEN_ROOM_CODE).reportRoom(room.roomCode, room.networkMode, online, queued, counters, this.lastReportMs);
+        this.lastReportMs = Date.now() - t0;
       }
     } catch {
       for (const [k, v] of Object.entries(counters)) this.bump(k, v);
@@ -677,9 +684,46 @@ export class SnowRoomDO extends DurableObject<Env> {
     return next;
   }
 
-  // RPC (중앙): 방 상태 + 카운터 수신
-  async reportRoom(room: string, mode: string, online: number, queued: number, counters: Record<string, number>) {
+  // RPC (중앙): 들어갈 방을 한 번에 결정 (방마다 따로 묻지 않아 입장이 빠름)
+  async pickOpenRoom(): Promise<string> {
+    const cfg = await this.getRoomConfig();
     const now = Date.now();
+    const open = Math.max(1, Math.min(cfg.openRooms, cfg.maxRooms, OPEN_CHANNELS.length));
+    const live = new Map<string, number>();
+    for (const r of this.ctx.storage.sql
+      .exec<{ room: string; online: number }>('SELECT room, online FROM room_live WHERE updated_at > ?', now - 600000)
+      .toArray()) {
+      live.set(r.room, r.online);
+    }
+    // 중앙 방(1번)은 지금 연결 기준으로 정확하게
+    live.set(OPEN_ROOM_CODE, this.getActiveSockets().filter((a) => a.meta.joined).length);
+    let fallback: string | null = null;
+    for (let i = 0; i < open; i++) {
+      const ch = OPEN_CHANNELS[i];
+      const res = this.roomReserved.get(ch);
+      const reserved = res && now - res.at < 15000 ? res.n : 0;
+      const online = (live.get(ch) || 0) + reserved;
+      const slow = cfg.autoOpen && online >= 8 && (this.roomMs.get(ch) || 0) > cfg.slowMs;
+      if (online < cfg.softCap && !slow) {
+        if (ch !== OPEN_ROOM_CODE) this.roomReserved.set(ch, { n: reserved + 1, at: now });
+        return ch;
+      }
+      if (!fallback && online < MAX_OPEN_PLAYERS) fallback = ch;
+    }
+    if (cfg.autoOpen && open < Math.min(cfg.maxRooms, OPEN_CHANNELS.length)) {
+      await this.setRoomConfig({ openRooms: open + 1 });
+      const ch = OPEN_CHANNELS[open];
+      this.roomReserved.set(ch, { n: 1, at: now });
+      return ch;
+    }
+    return fallback || OPEN_CHANNELS[open - 1] || OPEN_ROOM_CODE;
+  }
+
+  // RPC (중앙): 방 상태 + 카운터 수신
+  async reportRoom(room: string, mode: string, online: number, queued: number, counters: Record<string, number>, ms = 0) {
+    const now = Date.now();
+    this.roomMs.set(room, Math.max(0, Math.floor(Number(ms) || 0)));
+    this.roomReserved.delete(room);
     // 마지막으로 열린 방이 비면 자동으로 닫기 (1번 방은 항상 열림)
     if (mode !== 'local' && online === 0) {
       const cfg = await this.getRoomConfig();
@@ -1382,7 +1426,19 @@ export class SnowRoomDO extends DurableObject<Env> {
     const ipHash = await hashIp(clientIp);
 
     // Security: prevent single-IP connection flood!
-    const sameIpCount = this.getActiveSockets().filter((a) => a.meta.ipHash === ipHash).length;
+    // 입장도 안 하고 오래 남은 끊긴 연결(모바일 백그라운드 등)은 먼저 정리
+    const nowMs = Date.now();
+    const sameIp = this.getActiveSockets().filter((a) => a.meta.ipHash === ipHash);
+    let sameIpCount = 0;
+    for (const a of sameIp) {
+      if (!a.meta.joined && !a.meta.queued && nowMs - (a.meta.connectedAt || 0) > STALE_UNJOINED_MS) {
+        try {
+          a.ws.close(1000, 'stale');
+        } catch {}
+        continue;
+      }
+      sameIpCount++;
+    }
     if (sameIpCount >= MAX_SOCKETS_PER_IP) {
       return new Response('Too many connections from this IP', { status: 429 });
     }
@@ -1399,6 +1455,7 @@ export class SnowRoomDO extends DurableObject<Env> {
       ipHash,
       joined: false,
       queued: false,
+      connectedAt: Date.now(),
     });
 
     this.sendEvent(server, 'welcome', { id: sid });
@@ -2071,40 +2128,18 @@ function normalizeRoomConfig(raw: any): RoomConfig {
   };
 }
 
-// 같은 서버 인스턴스 안에서 20초 동안 설정을 재사용 (매 입장마다 조회하지 않도록)
 let roomConfigCache: { v: RoomConfig; at: number } | null = null;
-async function getRoomConfigCached(env: Env): Promise<RoomConfig> {
-  const now = Date.now();
-  if (roomConfigCache && now - roomConfigCache.at < 20000) return roomConfigCache.v;
-  const v = await env.SNOW_ROOM.getByName(OPEN_ROOM_CODE).getRoomConfig();
-  roomConfigCache = { v, at: now };
-  return v;
-}
 
 // Route regular open-server joiners starting from Room 1 (OPEN):
 // Fill Room 1 up to 30 (soft cap), then automatically overflow to Room 2..12 (< 30).
 // Slots 31..40 in each room stay reserved for invite-link friends (and fallback if all 12 rooms >= 30)!
 async function pickBestOpenChannel(env: Env): Promise<string> {
-  const cfg = await getRoomConfigCached(env);
-  const open = Math.max(1, Math.min(cfg.openRooms, cfg.maxRooms, OPEN_CHANNELS.length));
-  let fallbackUnderHardCap: string | null = null;
-  for (let i = 0; i < open; i++) {
-    const ch = OPEN_CHANNELS[i];
-    const t0 = Date.now();
-    const stats = await env.SNOW_ROOM.getByName(ch).getStatusStats();
-    const ms = Date.now() - t0;
-    // 사람이 어느 정도 있는데 응답이 느리면 쾌적하지 않은 방으로 보고 건너뜀
-    const slow = cfg.autoOpen && stats.online >= 8 && ms > cfg.slowMs;
-    if (stats.online < cfg.softCap && !slow) return ch;
-    if (!fallbackUnderHardCap && stats.online < MAX_OPEN_PLAYERS) fallbackUnderHardCap = ch;
+  try {
+    const ch = await env.SNOW_ROOM.getByName(OPEN_ROOM_CODE).pickOpenRoom();
+    return isValidOpenChannel(ch) ? ch : OPEN_ROOM_CODE;
+  } catch {
+    return OPEN_ROOM_CODE;
   }
-  // 열린 방이 다 찼거나 느리면 다음 방을 자동으로 열기
-  if (cfg.autoOpen && open < Math.min(cfg.maxRooms, OPEN_CHANNELS.length)) {
-    const next = await env.SNOW_ROOM.getByName(OPEN_ROOM_CODE).setRoomConfig({ openRooms: open + 1 });
-    roomConfigCache = { v: next, at: Date.now() };
-    return OPEN_CHANNELS[open];
-  }
-  return fallbackUnderHardCap || OPEN_CHANNELS[open - 1] || OPEN_ROOM_CODE;
 }
 
 export default {
