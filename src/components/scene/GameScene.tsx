@@ -1,5 +1,5 @@
 import { CullManager } from './DistanceCull';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { PerformanceMonitor } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -34,7 +34,12 @@ export const GameScene: React.FC = () => {
 
   // 기기 성능에 따라 해상도 자동 조절: 버벅이면 낮추고, 여유 생기면 원래 화질로 복귀
   const maxDpr = typeof window !== 'undefined' ? Math.min(1.75, window.devicePixelRatio || 1) : 1.5;
-  const [dpr, setDpr] = useState(maxDpr);
+  // 처음 3초는 화질을 조금 낮춰 시작하고, 그다음 원래 화질로 (기기가 버거우면 자동으로 다시 낮춤)
+  const [dpr, setDpr] = useState(() => Math.min(maxDpr, 1.15));
+  useEffect(() => {
+    const t = window.setTimeout(() => setDpr((d) => (d < maxDpr ? maxDpr : d)), 3000);
+    return () => window.clearTimeout(t);
+  }, [maxDpr]);
 
   return (
     <Canvas

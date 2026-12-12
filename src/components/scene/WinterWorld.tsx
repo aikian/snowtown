@@ -1,4 +1,5 @@
 import { Cull, CULL_FAR, CULL_NEAR } from './DistanceCull';
+import { Later, STAGE_SKY, STAGE_SNOW, STAGE_ADS, STAGE_ADS_GAP } from './LoadStages';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -2045,6 +2046,20 @@ const DistantMountains: React.FC<{ hillColor: string; peakColor: string }> = ({
   );
 };
 
+// 광고물은 광장(시작 위치)에서 가까운 것부터 차례로 띄우기
+type AdItem = { kind: 'billboard' | 'tower' | 'balloon' | 'blimp'; spec: unknown; d: number };
+const adDist = (o: any) => {
+  const x = Number(o?.x ?? o?.position?.[0] ?? 0);
+  const z = Number(o?.z ?? o?.position?.[2] ?? 0);
+  return Math.hypot(x, z);
+};
+const AD_LOAD_ORDER: AdItem[] = [
+  ...HIGHWAY_BILLBOARDS.map((s) => ({ kind: 'billboard' as const, spec: s, d: adDist(s) })),
+  ...VERTICAL_AD_TOWERS.map((s) => ({ kind: 'tower' as const, spec: s, d: adDist(s) })),
+  ...SKY_AD_BALLOONS.map((s) => ({ kind: 'balloon' as const, spec: s, d: adDist(s) + 20 })),
+  { kind: 'blimp' as const, spec: SKY_AD_BLIMP, d: 999 },
+].sort((a, b) => a.d - b.d);
+
 export const WinterWorld: React.FC<WinterWorldProps> = () => {
   const { snowmen, globalStats, birthdays, featuredBirthdayId, joined } = useGame();
   const textures = useMemo(() => getProceduralTextures(), []);
@@ -2076,8 +2091,10 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
         sunPos={solar.sunPos}
         celestialColor={solar.celestialColor}
       />
-      <StarField opacity={solar.starOpacity} />
-      <AuroraRibbons opacity={solar.auroraOpacity} />
+      <Later ms={STAGE_SKY}>
+        <StarField opacity={solar.starOpacity} />
+        <AuroraRibbons opacity={solar.auroraOpacity} />
+      </Later>
 
       {/* 3-Point Outdoor Winter Lighting Rig (Hemisphere + Shadow Key + Rim Backlight) */}
       <hemisphereLight args={[solar.hemiSky, solar.hemiGround, solar.hemiIntensity]} />
@@ -2117,7 +2134,9 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
         <ringGeometry args={[ISLAND_RADIUS + 8, 305, 72]} />
         <meshStandardMaterial color={solar.hillColor} roughness={0.98} />
       </mesh>
-      <DistantMountains hillColor={solar.hillColor} peakColor={solar.peakColor} />
+      <Later ms={STAGE_SKY}>
+        <DistantMountains hillColor={solar.hillColor} peakColor={solar.peakColor} />
+      </Later>
 
       {/* Sculpted Soft Snowdrifts around meadow perimeter */}
       {SNOW_DRIFTS.map((d, idx) => (
@@ -2176,29 +2195,46 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
       ))}
 
       {/* Double-Sided Giant HD LED Scoreboards, 6s Birthday Board & Activity Billboards */}
-      {HIGHWAY_BILLBOARDS.map((bb) => (
-        <HighwayBillboard
-          key={bb.id}
-          spec={bb}
-          lampGlow={solar.lampGlow}
-          snowmen={snowmen}
-          globalStats={globalStats}
-          birthdays={birthdays}
-          featuredBirthdayId={featuredBirthdayId}
-          joined={joined}
-        />
-      ))}
-
-      {/* 2 Tall Vertical Double-Sided HD LED Ad Towers */}
-      {VERTICAL_AD_TOWERS.map((vt) => (
-        <VerticalAdTower key={vt.id} spec={vt} lampGlow={solar.lampGlow} />
-      ))}
-
-      {/* 4 Giant Tethered Sky Festival Air Balloons + 1 Cruising Sky Ad Blimp! */}
-      {SKY_AD_BALLOONS.map((balloon) => (
-        <TetheredSkyAdBalloon key={balloon.id} spec={balloon} lampGlow={solar.lampGlow} />
-      ))}
-      <CruisingSkyAdBlimp spec={SKY_AD_BLIMP} lampGlow={solar.lampGlow} />
+      {AD_LOAD_ORDER.map((item, n) => {
+        const ms = STAGE_ADS + n * STAGE_ADS_GAP;
+        if (item.kind === 'billboard') {
+          const bb = item.spec as (typeof HIGHWAY_BILLBOARDS)[number];
+          return (
+            <Later key={bb.id} ms={ms}>
+              <HighwayBillboard
+                spec={bb}
+                lampGlow={solar.lampGlow}
+                snowmen={snowmen}
+                globalStats={globalStats}
+                birthdays={birthdays}
+                featuredBirthdayId={featuredBirthdayId}
+                joined={joined}
+              />
+            </Later>
+          );
+        }
+        if (item.kind === 'tower') {
+          const vt = item.spec as (typeof VERTICAL_AD_TOWERS)[number];
+          return (
+            <Later key={vt.id} ms={ms}>
+              <VerticalAdTower spec={vt} lampGlow={solar.lampGlow} />
+            </Later>
+          );
+        }
+        if (item.kind === 'balloon') {
+          const balloon = item.spec as (typeof SKY_AD_BALLOONS)[number];
+          return (
+            <Later key={balloon.id} ms={ms}>
+              <TetheredSkyAdBalloon spec={balloon} lampGlow={solar.lampGlow} />
+            </Later>
+          );
+        }
+        return (
+          <Later key="blimp" ms={ms}>
+            <CruisingSkyAdBlimp spec={SKY_AD_BLIMP} lampGlow={solar.lampGlow} />
+          </Later>
+        );
+      })}
 
       {/* Grand Centerpiece Sparkling Winter Festival Christmas Tree + Plaza Garlands (campfire removed!) */}
       <GiantFestivalTree lampGlow={solar.lampGlow} />
@@ -2280,7 +2316,9 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
         </Cull>
       ))}
 
-      <FallingSnow />
+      <Later ms={STAGE_SNOW}>
+        <FallingSnow />
+      </Later>
     </group>
   );
 };
