@@ -964,6 +964,13 @@ export const GameController: React.FC = () => {
               nearest = pb;
             }
           }
+          // 같은 자리에 여러 층이 쌓여 있으면 맨 위 블록을 기준으로 조준 (3층 이상 자동 조준)
+          if (nearest) {
+            const base = nearest;
+            for (const pb of placedBlocksRef.current) {
+              if (pb.y > nearest.y && Math.hypot(pb.x - base.x, pb.z - base.z) < 0.35) nearest = pb;
+            }
+          }
 
           // 조준점이 기존 블록의 앞/뒤(블록이 바라보는 방향) 쪽인지 옆쪽인지 판단
           const mode = p.attachMode || 'auto';
@@ -1097,6 +1104,16 @@ export const GameController: React.FC = () => {
             const step = Math.PI / 12;
             rotY = Math.round(rotY / step) * step;
           }
+        }
+
+        // 미리보기 자리가 이미 차 있으면 한 층씩 올려서 빈 자리로
+        for (let i = 0; i < 16; i++) {
+          const yy = gy;
+          const occupied = placedBlocksRef.current.some(
+            (pb) => Math.hypot(pb.x - gx, pb.z - gz) < 0.3 && Math.abs(pb.y - yy) < 0.2
+          );
+          if (!occupied) break;
+          gy += BLOCK_UNIT.height;
         }
 
         const tiltLift = Math.abs(Math.sin(p.tiltX)) * (BLOCK_UNIT.depth * 0.44);

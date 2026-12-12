@@ -1918,11 +1918,16 @@ setProps(next);
 
   const sendChat = useCallback(
     (text: string) => {
-      const clean = text.trim().slice(0, 48);
-      if (!clean) return;
+      // 한 번에 5자까지. 5초 안에 이어 보내면 최근 3개를 이어서 말풍선에 보여줌
+      const piece = Array.from(text.trim()).slice(0, 5).join('');
+      if (!piece) return;
+      const nowMs = Date.now();
+      const prev = localPlayerRef.current.chat;
+      const prevPieces = prev && prev.until > nowMs ? prev.text.split(' ').filter(Boolean) : [];
+      const clean = [...prevPieces, piece].slice(-3).join(' ');
       sound.unlock();
-      sound.playChatter(Math.min(6, Math.ceil(clean.length / 3)));
-      const until = Date.now() + 5000;
+      sound.playChatter(Math.min(6, Math.ceil(piece.length / 2)));
+      const until = nowMs + 5000;
       localPlayerRef.current.chat = { text: clean, until };
       setPlayersSynced((prev) => ({
         ...prev,

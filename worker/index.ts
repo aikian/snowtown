@@ -635,6 +635,7 @@ export class SnowRoomDO extends DurableObject<Env> {
   // ===================== 관리자 대시보드 지표 =====================
   private metricDelta: Record<string, number> = {};
   private lastReportMs = 0;
+  private chatAt = new Map<string, number>();
   private roomMs = new Map<string, number>();
   private roomReserved = new Map<string, { n: number; at: number }>();
   private trackDedupe = new Map<string, number>();
@@ -1679,7 +1680,12 @@ export class SnowRoomDO extends DurableObject<Env> {
       }
 
       case 'player:chat': {
-        const txt = cleanText(d.text, 48);
+        // 짧은 채팅: 조각당 5자, 최근 3조각까지 (최대 17자). 너무 빠른 연속 전송은 무시
+        const last = this.chatAt.get(meta.id) || 0;
+        if (now - last < 300) return;
+        this.chatAt.set(meta.id, now);
+        if (this.chatAt.size > 500) this.chatAt.clear();
+        const txt = cleanText(d.text, 17);
         if (!txt) return;
         meta.player.chat = { text: txt, until: now + 5000 };
         this.setMeta(ws, meta);

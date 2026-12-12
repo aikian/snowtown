@@ -15,6 +15,9 @@ import {
   Users,
   Wifi,
   LogOut,
+  MessageCircle,
+  Send,
+  X,
 } from 'lucide-react';
 import { useGame } from '../../store/useGameStore';
 import { BLOCK_SHAPE_META, BLOCK_SHAPES } from '../../utils/blockShapes';
@@ -83,10 +86,29 @@ export const MobileHUD: React.FC = () => {
     changeHeldBlockShape,
     undoNearestPlacedBlock,
     dropCarrying,
+    sendChat,
   } = useGame();
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [roomInfoOpen, setRoomInfoOpen] = useState(false);
+  // 짧은 채팅: 한 번에 5자까지, 창을 열어둔 채 끊어서 여러 번 보내기
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatText, setChatText] = useState('');
+  const chatInputRef = useRef<HTMLInputElement>(null);
+  const chatComposingRef = useRef(false);
+  const CHAT_MAX = 5;
+  const clipChat = (t: string) => Array.from(t).slice(0, CHAT_MAX).join('');
+  const submitChat = () => {
+    const t = clipChat(chatText).trim();
+    if (!t) return;
+    sendChat(t);
+    sound.playUiTick(760);
+    setChatText('');
+    window.setTimeout(() => chatInputRef.current?.focus(), 0);
+  };
+  useEffect(() => {
+    if (chatOpen) window.setTimeout(() => chatInputRef.current?.focus(), 60);
+  }, [chatOpen]);
   // 방 정보 창: 바깥(게임 화면 등)을 누르면 닫기
   useEffect(() => {
     if (!roomInfoOpen) return;
@@ -414,12 +436,28 @@ export const MobileHUD: React.FC = () => {
             onClick={() => {
               sound.playUiTick(drawMode ? 480 : 720);
               setRoomInfoOpen(false);
+              setChatOpen(false);
               setDrawMode(!drawMode);
             }}
             aria-label="눈 바닥 그림 그리기"
             title="눈 바닥 그림 그리기"
           >
             <Pencil size={15} />
+          </button>
+
+          <button
+            type="button"
+            className={`ac-nook-icon ${chatOpen ? 'is-active' : ''}`}
+            onClick={() => {
+              sound.playUiTick(chatOpen ? 480 : 720);
+              setRoomInfoOpen(false);
+              if (drawMode) setDrawMode(false);
+              setChatOpen((v) => !v);
+            }}
+            aria-label="말풍선 채팅"
+            title="말풍선 채팅"
+          >
+            <MessageCircle size={15} />
           </button>
         </div>
 
@@ -507,6 +545,47 @@ export const MobileHUD: React.FC = () => {
       <ToastBanner offsetBelowBar={isHoldingBlock || drawMode} />
 
       {/* Smooth Finger Snow Sketching Bar (6 colors + 3 sizes + Undo + 2-finger zoom!) */}
+      {chatOpen && !drawMode && (
+        <form
+          className="ac-chat-bar"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!chatComposingRef.current) submitChat();
+          }}
+        >
+          <input
+            ref={chatInputRef}
+            className="ac-chat-input"
+            value={chatText}
+            placeholder="5자까지 · 끊어서 여러 번!"
+            enterKeyHint="send"
+            autoComplete="off"
+            onCompositionStart={() => (chatComposingRef.current = true)}
+            onCompositionEnd={(e) => {
+              chatComposingRef.current = false;
+              setChatText(clipChat((e.target as HTMLInputElement).value));
+            }}
+            onChange={(e) => {
+              const v = e.target.value;
+              // 한글 조합 중에는 자르지 않고, 조합이 끝나면 5자로 맞춤
+              setChatText(chatComposingRef.current ? v : clipChat(v));
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setChatOpen(false);
+            }}
+          />
+          <span className={`ac-chat-count ${Array.from(chatText).length > CHAT_MAX ? 'over' : ''}`}>
+            {Math.min(CHAT_MAX, Array.from(chatText).length)}/{CHAT_MAX}
+          </span>
+          <button type="submit" className="ac-chat-send" aria-label="보내기" disabled={!chatText.trim()}>
+            <Send size={15} />
+          </button>
+          <button type="button" className="ac-chat-close" aria-label="채팅 닫기" onClick={() => setChatOpen(false)}>
+            <X size={15} />
+          </button>
+        </form>
+      )}
+
       {drawMode && (
         <div className="ac-draw-bar">
           <span className="ac-draw-hint">한 손가락으로 눈밭 그림 · 두 손가락으로 확대/회전</span>

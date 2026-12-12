@@ -3248,3 +3248,14 @@ body.room-pop-open .ac-dialogue-wrap {
 
 /* 방 정보 창: 마을 나가기 */
 .snow-room-pop-leave{margin-top:8px;width:100%;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:7px 10px;border-radius:11px;border:1px solid rgba(255,140,140,.35);background:rgba(255,120,120,.08);color:#ffd0d0;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+
+/* 말풍선 채팅 바 (5자, 끊어서 여러 번) */
+.ac-chat-bar{position:fixed;top:max(56px,calc(52px + env(safe-area-inset-top)));left:50%;transform:translateX(-50%);width:min(92vw,340px);display:flex;align-items:center;gap:6px;padding:7px 7px 7px 12px;background:var(--st-glass-heavy);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid var(--st-border-hi);border-radius:14px;box-shadow:var(--ac-shadow);z-index:24;pointer-events:auto}
+.ac-chat-input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:#fff;font-size:16px;font-weight:700;padding:6px 0}
+.ac-chat-input::placeholder{color:rgba(225,238,255,.5);font-weight:600;font-size:13px}
+.ac-chat-count{flex:none;font-size:11px;font-weight:700;color:rgba(225,238,255,.6);font-variant-numeric:tabular-nums}
+.ac-chat-count.over{color:#ffb3b3}
+.ac-chat-send,.ac-chat-close{flex:none;width:34px;height:34px;border-radius:10px;border:0;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.ac-chat-send{background:linear-gradient(135deg,#2fb8ea,#3ec495);color:#06202d}
+.ac-chat-send:disabled{opacity:.45;cursor:default}
+.ac-chat-close{background:rgba(255,255,255,.1);color:#dbe9ff}
