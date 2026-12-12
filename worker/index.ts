@@ -2075,25 +2075,27 @@ export class SnowRoomDO extends DurableObject<Env> {
     const now = Date.now();
     let changed = false;
 
+    // 바닥에 그냥 놓인 눈덩이: 1분 넘게 아무도 안 굴리면 빠르게 작아지고, 5분 지나면 사라짐
+    // (나간 사람의 '미는 중' 표시가 남아 영원히 안 녹던 문제도 해결: 1분 넘게 안 움직였으면 무시)
     for (let i = this.room.snowballs.length - 1; i >= 0; i--) {
       const b = this.room.snowballs[i];
       const idleSec = (now - (b.lastRolledAt || b.updatedAt)) / 1000;
-      if (idleSec > 60 && (!b.pushers || b.pushers.length === 0)) {
-        b.radius = round2(b.radius - 0.012);
-        changed = true;
-        if (b.radius < 0.16) {
-          this.room.snowballs.splice(i, 1);
-          this.broadcast('snowball:removed', { id: b.id });
-        } else {
-          this.broadcast('snowball:upserted', b);
-        }
+      if (idleSec <= 60) continue;
+      if (b.pushers && b.pushers.length) b.pushers = [];
+      b.radius = round2(b.radius - Math.max(0.02, b.radius * 0.08));
+      changed = true;
+      if (b.radius < 0.16 || idleSec > 300) {
+        this.room.snowballs.splice(i, 1);
+        this.broadcast('snowball:removed', { id: b.id });
+      } else {
+        this.broadcast('snowball:upserted', b);
       }
     }
 
     for (let i = this.room.snowmen.length - 1; i >= 0; i--) {
       const sm = this.room.snowmen[i];
       // round2를 쓰면 1.00-0.0021=0.9979가 다시 1.00으로 반올림돼 영원히 녹지 않음 → 소수 4자리로 저장
-      sm.meltScale = Math.round(((sm.meltScale ?? 1.0) - 0.0021) * 10000) / 10000;
+      sm.meltScale = Math.round(((sm.meltScale ?? 1.0) - snowmanMeltStep(sm)) * 10000) / 10000;
       changed = true;
       if (sm.meltScale < 0.36) {
         this.room.snowmen.splice(i, 1);
@@ -2116,6 +2118,13 @@ export class SnowRoomDO extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(Date.now() + 15000);
     }
   }
+}
+
+// 작은 눈사람일수록 빨리 녹음: 크기(층 반지름 합) 1.0 기준, 크기의 제곱에 반비례 (0.4배~3배)
+function snowmanMeltStep(sm: { tiers?: Array<{ radius: number }> }): number {
+  const size = (sm.tiers || []).reduce((a, t) => a + (Number(t.radius) || 0), 0) || 1;
+  const k = Math.min(3, Math.max(0.4, 1 / (size * size)));
+  return 0.0021 * k;
 }
 
 function addSecurityHeaders(resp: Response, isHtml = false): Response {

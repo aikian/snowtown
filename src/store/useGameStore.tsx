@@ -1986,7 +1986,7 @@ setProps(next);
     }
   }, [isOnline, pushToast, setPlacedBlocksSynced, updateLocalCarrying]);
 
-  // 혼자 모드에서도 서버와 같은 규칙으로 눈사람이 천천히 녹음 (15초마다 0.0021, 36% 아래면 사라짐)
+  // 혼자 모드에서도 서버와 같은 규칙으로 눈사람이 천천히 녹음 (15초마다, 작을수록 빨리, 36% 아래면 사라짐)
   useEffect(() => {
     if (!joined || mode !== 'solo') return;
     const t = window.setInterval(() => {
@@ -1995,7 +1995,10 @@ setProps(next);
         let changed = false;
         const next: SnowmanState[] = [];
         for (const sm of prev) {
-          const m = Math.round(((sm.meltScale ?? 1) - 0.0021) * 10000) / 10000;
+          // 서버와 같은 규칙: 작은 눈사람일수록 빨리 녹음
+          const size = (sm.tiers || []).reduce((a, t) => a + (Number(t.radius) || 0), 0) || 1;
+          const step = 0.0021 * Math.min(3, Math.max(0.4, 1 / (size * size)));
+          const m = Math.round(((sm.meltScale ?? 1) - step) * 10000) / 10000;
           changed = true;
           if (m >= 0.36) next.push({ ...sm, meltScale: m });
         }
