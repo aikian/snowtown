@@ -415,6 +415,10 @@ export class SnowRoomDO extends DurableObject<Env> {
           created_at INTEGER NOT NULL
         );
       `);
+      // 운영 중 남은 관리자 테스트 생일 메시지 정리
+      this.ctx.storage.sql.exec(
+        "DELETE FROM birthday_messages WHERE id = 'bd_371B7C60' OR sender = '스노우타운QA'"
+      );
     });
   }
 

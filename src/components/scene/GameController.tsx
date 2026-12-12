@@ -910,7 +910,62 @@ export const GameController: React.FC = () => {
             }
           }
 
-          if (nearest) {
+          // 조준점이 기존 블록의 앞/뒤(블록이 바라보는 방향) 쪽인지 옆쪽인지 판단
+          const mode = p.attachMode || 'auto';
+          let frontSnapDone = false;
+          if (nearest && mode !== 'side' && mode !== 'top') {
+            const nrmX = Math.sin(nearest.rotY);
+            const nrmZ = Math.cos(nearest.rotY);
+            const tanX = Math.cos(nearest.rotY);
+            const tanZ = -Math.sin(nearest.rotY);
+            const relX = gx - nearest.x;
+            const relZ = gz - nearest.z;
+            const relN = relX * nrmX + relZ * nrmZ;
+            const relT = relX * tanX + relZ * tanZ;
+            const wantFront =
+              mode === 'front' || (Math.abs(relN) > 0.2 && Math.abs(relN) * 1.6 > Math.abs(relT) && nearestDist >= 0.3);
+            if (wantFront) {
+              const dir = relN >= 0 ? 1 : -1;
+              // 앞/뒤 자리가 이미 차 있으면 그 다음 칸으로 이어서 붙이기 (최대 4칸)
+              let k = 1;
+              for (; k <= 4; k++) {
+                const cx = nearest.x + nrmX * BLOCK_UNIT.depth * 0.98 * dir * k;
+                const cz = nearest.z + nrmZ * BLOCK_UNIT.depth * 0.98 * dir * k;
+                const occupied = placedBlocksRef.current.some(
+                  (pb) => Math.abs(pb.y - nearest!.y) < 0.25 && Math.hypot(pb.x - cx, pb.z - cz) < 0.4
+                );
+                if (!occupied) break;
+              }
+              gx = nearest.x + nrmX * BLOCK_UNIT.depth * 0.98 * dir * k;
+              gz = nearest.z + nrmZ * BLOCK_UNIT.depth * 0.98 * dir * k;
+              gy = nearest.y + p.heightOffset;
+              rotY = nearest.rotY + p.rotOffset;
+              snapped = true;
+              frontSnapDone = true;
+            }
+          }
+
+          if (nearest && !frontSnapDone && mode === 'top') {
+            const inwardStep = p.tiltX > 0.15 ? Math.sin(p.tiltX) * 0.24 : 0;
+            gx = nearest.x - Math.sin(nearest.rotY) * inwardStep;
+            gz = nearest.z - Math.cos(nearest.rotY) * inwardStep;
+            // 위가 이미 차 있으면 더 위층으로
+            let topY = nearest.y + BLOCK_UNIT.height;
+            while (
+              placedBlocksRef.current.some(
+                (pb) => Math.abs(pb.y - topY) < 0.2 && Math.hypot(pb.x - gx, pb.z - gz) < 0.4
+              ) &&
+              topY < 20
+            ) {
+              topY += BLOCK_UNIT.height;
+            }
+            gy = topY + p.heightOffset;
+            rotY = nearest.rotY + p.rotOffset;
+            snapped = true;
+            frontSnapDone = true;
+          }
+
+          if (nearest && !frontSnapDone) {
             // Check if aiming right over the seam between `nearest` and its left/right neighbor -> 2nd-floor bridge snap!
             const leftNb = findSideNeighbor(nearest, -1, placedBlocksRef.current);
             const rightNb = findSideNeighbor(nearest, 1, placedBlocksRef.current);
@@ -930,7 +985,7 @@ export const GameController: React.FC = () => {
               gy = bestBridge.spot.y + p.heightOffset;
               rotY = bestBridge.spot.rotY + p.rotOffset;
               snapped = true;
-            } else if (nearestDist < 0.48) {
+            } else if (nearestDist < 0.48 && mode !== 'side') {
               const inwardStep = p.tiltX > 0.15 ? Math.sin(p.tiltX) * 0.24 : 0;
               const normX = -Math.sin(nearest.rotY);
               const normZ = -Math.cos(nearest.rotY);

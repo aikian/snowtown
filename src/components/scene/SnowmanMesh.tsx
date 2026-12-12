@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
@@ -18,7 +18,17 @@ export const SnowmanMesh: React.FC<SnowmanMeshProps> = ({ snowman }) => {
   const topR = (snowman.tiers[1]?.radius ?? 0.6) * scale;
   const topY = bottomR * 1.72 + topR * 0.72;
 
-  useFrame(({ clock }) => {
+  // 멀리 있는 눈사람은 이름표 대신 머리 위 색 점만 표시 (플레이어와 같은 거리 기준)
+  const [isFar, setIsFar] = useState(false);
+  const isFarRef = useRef(false);
+
+  useFrame(({ clock, camera }) => {
+    const d = Math.hypot(camera.position.x - snowman.x, camera.position.z - snowman.z);
+    const nextFar = isFarRef.current ? d > 19 : d > 22;
+    if (nextFar !== isFarRef.current) {
+      isFarRef.current = nextFar;
+      setIsFar(nextFar);
+    }
     if (groupRef.current) {
       // Subtle cheerful breathing bounce
       const t = clock.elapsedTime + snowman.x;
@@ -158,8 +168,15 @@ export const SnowmanMesh: React.FC<SnowmanMeshProps> = ({ snowman }) => {
         </>
       )}
 
+      {!photoMode && isFar && (
+        <mesh position={[0, topY + topR + 0.45, 0]} renderOrder={10}>
+          <sphereGeometry args={[0.18, 10, 8]} />
+          <meshBasicMaterial color={snowman.scarfColor || '#e85d46'} depthTest={false} transparent opacity={0.95} />
+        </mesh>
+      )}
+
       {/* Speech bubble & gentle melt indicator */}
-      {!photoMode && (
+      {!photoMode && !isFar && (
         <Html
           position={[0, topY + topR + 0.55, 0]}
           center

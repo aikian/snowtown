@@ -75,6 +75,8 @@ export const MobileHUD: React.FC = () => {
     cycleTiltQuick,
     adjustHeightPlacement,
     nudgePlacementSide,
+    nudgePlacementForward,
+    cycleAttachMode,
     toggleSnapAssist,
     resetPlacementAngles,
     changeHeldBlockShape,
@@ -568,12 +570,22 @@ export const MobileHUD: React.FC = () => {
             <div className="ac-diy-head-btns">
               <button
                 type="button"
+                className={`ac-mini-pill ${placementUI.attachMode !== 'auto' ? 'snap-on' : ''}`}
+                onClick={cycleAttachMode}
+                title="붙이는 방향: 자동 → 옆 → 앞뒤 → 위"
+              >
+                <span>
+                  {{ auto: '자동', side: '옆', front: '앞뒤', top: '위' }[placementUI.attachMode]}
+                </span>
+              </button>
+              <button
+                type="button"
                 className="ac-mini-pill"
                 onClick={() => rotatePlacement(45)}
                 title="45° 회전"
               >
                 <RotateCw size={12} />
-                <span>회전 {placementUI.rotDeg}°</span>
+                <span>{placementUI.rotDeg}°</span>
               </button>
               <button
                 type="button"
@@ -588,8 +600,8 @@ export const MobileHUD: React.FC = () => {
                 className="ac-mini-pill"
                 onClick={() => setDiyExpanded((v) => !v)}
                 aria-label="세부 조절 열기"
+                title="세부 조절"
               >
-                <span>세부</span>
                 {diyExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
               </button>
             </div>
@@ -662,6 +674,18 @@ export const MobileHUD: React.FC = () => {
                       title="오른쪽으로 반 칸 이동"
                     >
                       ½ ▶
+                    </button>
+                  </div>
+                </div>
+
+                <div className="ac-diy-mini-grp">
+                  <span className="ac-mini-lbl">앞뒤</span>
+                  <div className="ac-ctrl-pair">
+                    <button type="button" onClick={() => nudgePlacementForward(1)} title="앞으로 반 칸 이동">
+                      앞 ½
+                    </button>
+                    <button type="button" onClick={() => nudgePlacementForward(-1)} title="뒤로 반 칸 이동">
+                      뒤 ½
                     </button>
                   </div>
                 </div>

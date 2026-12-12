@@ -160,7 +160,11 @@ export interface BlockPlacementState {
   previewZ: number;
   previewRotY: number;
   previewTiltX: number;
+  // 블록 붙이는 방향: 자동(조준 방향 따라) / 옆 / 앞뒤 / 위
+  attachMode?: AttachMode;
 }
+
+export type AttachMode = 'auto' | 'side' | 'front' | 'top';
 
 export type ContextActionType =
   | 'none'

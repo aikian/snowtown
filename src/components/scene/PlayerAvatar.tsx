@@ -744,7 +744,8 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
         {!photoMode && isFar && (
           <mesh position={[0, 2.05, 0]} renderOrder={10}>
             <sphereGeometry args={[0.16, 10, 8]} />
-            <meshBasicMaterial color={appearance.coatColor} depthTest={false} transparent opacity={0.95} />
+            {/* 사람마다 다른 모자 색으로 점 표시 (코트는 흰/파스텔 계열이라 구분이 안 됨) */}
+            <meshBasicMaterial color={appearance.hatColor || appearance.scarfColor} depthTest={false} transparent opacity={0.95} />
           </mesh>
         )}
 

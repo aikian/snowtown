@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createRealtimeClient, RealtimeClient } from '../lib/realtimeClient';
 import {
+  AttachMode,
   BirthdayMessage,
   BlockPlacementState,
   BlockShape,
@@ -114,6 +115,7 @@ interface GameContextValue {
     reachDist: number;
     snapAssist: boolean;
     selectedShape: BlockShape;
+    attachMode: AttachMode;
   };
 
   joyRef: React.MutableRefObject<JoyInput>;
@@ -173,6 +175,8 @@ interface GameContextValue {
   adjustHeightPlacement: (deltaMeters: number) => void;
   adjustReachPlacement: (deltaMeters: number) => void;
   nudgePlacementSide: (halfSteps: number) => void;
+  nudgePlacementForward: (halfSteps: number) => void;
+  cycleAttachMode: () => void;
   toggleSnapAssist: () => void;
   resetPlacementAngles: () => void;
   changeHeldBlockShape: (shape: BlockShape) => void;
@@ -300,6 +304,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     reachDist: number;
     snapAssist: boolean;
     selectedShape: BlockShape;
+    attachMode: AttachMode;
   }>({
     rotDeg: 0,
     tiltDeg: 0,
@@ -307,6 +312,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     reachDist: 1.85,
     snapAssist: true,
     selectedShape: 'curved',
+    attachMode: 'auto',
   });
   const [contextAction, setContextAction] = useState<ContextAction>({
     type: 'make_snowball',
@@ -348,6 +354,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     heightOffset: 0,
     reachDist: 1.85,
     snapAssist: true,
+    attachMode: 'auto',
     isSnapped: false,
     pinned: false,
     pinnedX: 0,
@@ -1540,6 +1547,37 @@ setProps(next);
     p.pinnedZ -= Math.sin(rot) * step;
   }, []);
 
+  // 앞/뒤로 반 칸씩 이동 (블록이 바라보는 방향 기준)
+  const nudgePlacementForward = useCallback((halfSteps: number) => {
+    sound.unlock();
+    sound.playUiTick(halfSteps > 0 ? 700 : 560);
+    hapticTap(8);
+    const p = placementRef.current;
+    if (!p.pinned) {
+      p.pinned = true;
+      p.pinnedX = p.previewX;
+      p.pinnedY = Math.max(BLOCK_UNIT.height * 0.5, p.previewY - p.heightOffset);
+      p.pinnedZ = p.previewZ;
+      p.pinnedRotY = p.previewRotY - p.rotOffset;
+    }
+    const rot = p.pinnedRotY + p.rotOffset;
+    const step = halfSteps * (BLOCK_UNIT.depth * 0.5);
+    p.pinnedX += Math.sin(rot) * step;
+    p.pinnedZ += Math.cos(rot) * step;
+  }, []);
+
+  // 붙이기 방향 순환: 자동 → 옆 → 앞뒤 → 위
+  const cycleAttachMode = useCallback(() => {
+    sound.playUiTick(680);
+    hapticTap(8);
+    const order: AttachMode[] = ['auto', 'side', 'front', 'top'];
+    const cur = placementRef.current.attachMode || 'auto';
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    placementRef.current.attachMode = next;
+    placementRef.current.pinned = false;
+    setPlacementUI((prev) => ({ ...prev, attachMode: next }));
+  }, []);
+
   const toggleSnapAssist = useCallback(() => {
     sound.playUiTick(placementRef.current.snapAssist ? 480 : 760);
     hapticTap(10);
@@ -2298,6 +2336,8 @@ setProps(next);
         adjustHeightPlacement,
         adjustReachPlacement,
         nudgePlacementSide,
+        nudgePlacementForward,
+        cycleAttachMode,
         toggleSnapAssist,
         resetPlacementAngles,
         changeHeldBlockShape,

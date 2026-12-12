@@ -3197,3 +3197,17 @@ body.room-pop-open .ac-dialogue-wrap {
 .ac-shape-cycle:active {
   transform: scale(0.94);
 }
+
+/* 좁은 화면에서 블록 상단 바 버튼이 넘치지 않게 */
+.ac-diy-bar-head {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+@media (max-width: 400px) {
+  .ac-diy-bar-head .ac-mini-pill {
+    padding: 0 7px;
+  }
+  .ac-diy-head-btns {
+    gap: 3px;
+  }
+}
