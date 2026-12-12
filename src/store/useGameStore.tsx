@@ -1918,13 +1918,15 @@ setProps(next);
 
   const sendChat = useCallback(
     (text: string) => {
-      // 한 번에 5자까지. 5초 안에 이어 보내면 최근 3개를 이어서 말풍선에 보여줌
-      const piece = Array.from(text.trim()).slice(0, 5).join('');
+      // 한 번에 5자까지. 5초 안에 이어 보내면 최근 3개가 말풍선으로 쌓임
+      // 말풍선 조각 구분자(¦)는 입력에서 빼고, 조각마다 5자
+      const piece = Array.from(text.replace(/¦/g, '').trim()).slice(0, 5).join('');
       if (!piece) return;
       const nowMs = Date.now();
       const prev = localPlayerRef.current.chat;
-      const prevPieces = prev && prev.until > nowMs ? prev.text.split(' ').filter(Boolean) : [];
-      const clean = [...prevPieces, piece].slice(-3).join(' ');
+      const prevPieces = prev && prev.until > nowMs ? prev.text.split('¦').filter(Boolean) : [];
+      // 최근 3개를 아래에서 위로 쌓아 보여줌 (동물의 숲처럼 새 말풍선이 밑에서 올라옴)
+      const clean = [...prevPieces, piece].slice(-3).join('¦');
       sound.unlock();
       sound.playChatter(Math.min(6, Math.ceil(piece.length / 2)));
       const until = nowMs + 5000;

@@ -759,7 +759,27 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
           >
             <div className="avatar-overhead">
               {isSnowHit && <div className="ac-speech-mini hit">앗 차가워!</div>}
-              {!isSnowHit && activeChat && <div className="ac-speech-mini">{activeChat}</div>}
+              {!isSnowHit && activeChat && (
+                <div className="ac-speech-stack">
+                  {(() => {
+                    const pieces = activeChat.split('¦').filter(Boolean).slice(-3);
+                    const seen: Record<string, number> = {};
+                    return pieces.map((t, i) => {
+                      seen[t] = (seen[t] || 0) + 1;
+                      const age = pieces.length - 1 - i; // 0 = 방금 보낸 것
+                      return (
+                        <div
+                          key={`${t}#${seen[t]}`}
+                          className={`ac-speech-mini chat-piece ${age === 0 ? 'is-new' : ''}`}
+                          style={{ opacity: age === 0 ? 1 : age === 1 ? 0.82 : 0.6 }}
+                        >
+                          {t}
+                        </div>
+                      );
+                    });
+                  })()}
+                </div>
+              )}
               {!isSnowHit && !activeChat && activeEmote && (
                 <div className="ac-speech-mini emote">{EMOTE_LABEL[activeEmote]}</div>
               )}
