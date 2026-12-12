@@ -1,5 +1,5 @@
 // 맵 구석에 플레이어들이 함께 지은 것처럼 보이는 완성형 쇼케이스 이글루 (실제 게임 블록으로만 구성)
-// 서버(worker)와 혼자 모드(클라이언트)가 같은 배치를 공유한다.
+// 서버(worker)와 혼자 모드(클라이언트)가 같은 배치를 공유한다. 일반 블록과 똑같이 회수·정리 규칙을 따른다.
 export const SHOWCASE_IGLOO_POS = { x: -36, z: -36 };
 export const SHOWCASE_PREFIX = 'pb-showcase-';
 

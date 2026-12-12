@@ -1417,12 +1417,8 @@ export class SnowRoomDO extends DurableObject<Env> {
           createdAt: now,
         };
         if (room.placedBlocks.length >= MAX_PLACED_BLOCKS) {
-          // 쇼케이스 이글루는 지우지 않고, 가장 오래된 일반 블록부터 정리
-          const idx = room.placedBlocks.findIndex((b) => !String(b.id).startsWith(SHOWCASE_PREFIX));
-          if (idx >= 0) {
-            const [oldest] = room.placedBlocks.splice(idx, 1);
-            this.broadcast('placedBlock:removed', { id: oldest.id });
-          }
+          const oldest = room.placedBlocks.shift();
+          if (oldest) this.broadcast('placedBlock:removed', { id: oldest.id });
         }
         room.placedBlocks.push(pb);
         this.broadcast('placedBlock:added', pb);
@@ -1432,7 +1428,6 @@ export class SnowRoomDO extends DurableObject<Env> {
 
       case 'placedBlock:remove': {
         const id = cleanText(d.id, 32);
-        if (id.startsWith(SHOWCASE_PREFIX)) return; // 마을 쇼케이스 이글루는 보호
         room.placedBlocks = room.placedBlocks.filter((b) => b.id !== id);
         this.broadcast('placedBlock:removed', { id });
         this.persistRoom();
