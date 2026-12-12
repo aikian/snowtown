@@ -183,21 +183,21 @@ export const InviteModal: React.FC<InviteModalProps> = ({ open, onClose }) => {
             <span className="st-share-circle">
               <Mail size={18} />
             </span>
-            <span>문자(SMS)</span>
+            <span>문자</span>
           </button>
 
           <button type="button" className="st-share-tile xcom" onClick={handleXShare}>
             <span className="st-share-circle">
               <Send size={17} />
             </span>
-            <span>X (트위터)</span>
+            <span>X</span>
           </button>
         </div>
 
         <div className="ac-ticket-actions">
           <button type="button" className="ac-btn mint" onClick={handleNativeShare}>
             <Share2 size={17} />
-            <span>더 많은 앱으로 공유</span>
+            <span>공유하기</span>
           </button>
           <button type="button" className="ac-btn cream" onClick={() => copyInvite()}>
             {copied ? <Check size={17} /> : <Copy size={17} />}

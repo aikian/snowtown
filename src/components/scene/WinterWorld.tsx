@@ -1108,7 +1108,7 @@ const HighwayBillboard: React.FC<{
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 26px "Outfit", "IBM Plex Sans KR", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('👆 전광판을 누르면 스노우타운 소개 & 협업 문의(contact.uxostd.com)로 이동해요!', 512, 443);
+      ctx.fillText('👆 전광판을 누르면 스노우타운 소개 & 광고·협업 문의(uxostd@gmail.com)를 볼 수 있어요!', 512, 443);
 
       adTexture.needsUpdate = true;
       ctx.restore();

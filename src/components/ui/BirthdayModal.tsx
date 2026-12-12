@@ -312,7 +312,7 @@ export const BirthdayModal: React.FC = () => {
                 <div className="snow-bday-share-actions">
                   <button type="button" className="snow-bday-share-primary" onClick={handleNativeShare}>
                     <Share2 size={16} />
-                    <span>친구에게 바로 공유하기 (카톡·인스타)</span>
+                    <span>친구에게 공유</span>
                   </button>
                   <div className="snow-bday-share-row">
                     <button
@@ -352,7 +352,7 @@ export const BirthdayModal: React.FC = () => {
                   setErrorMsg('');
                 }}
               >
-                🎂 바로 띄우기 (즉시)
+                바로 띄우기
               </button>
               <button
                 type="button"
@@ -363,7 +363,7 @@ export const BirthdayModal: React.FC = () => {
                   setErrorMsg('');
                 }}
               >
-                <Mail size={13} /> 커스텀 문구 승인 신청
+                <Mail size={13} /> 직접 입력
               </button>
             </div>
 
@@ -439,7 +439,7 @@ export const BirthdayModal: React.FC = () => {
                     className={artMode === 'preset' ? 'active' : ''}
                     onClick={() => setArtMode('preset')}
                   >
-                    기본 일러스트
+                    기본 배경
                   </button>
                   <button
                     type="button"
@@ -526,8 +526,8 @@ export const BirthdayModal: React.FC = () => {
                 {submitting
                   ? '전송 중...'
                   : tab === 'instant'
-                    ? '전광판에 바로 띄우고 링크 복사하기 🎂'
-                    : '컨택 메일로 커스텀 문구 승인 신청하기 📩'}
+                    ? '전광판 등록'
+                    : '승인 신청'}
               </span>
             </button>
           </form>

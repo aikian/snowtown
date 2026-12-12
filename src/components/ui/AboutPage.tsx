@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  Check,
   Clock,
-  ExternalLink,
+  Copy,
+  Mail,
   Megaphone,
   Play,
   Snowflake,
@@ -13,6 +15,10 @@ import { getApiBase, useGame } from '../../store/useGameStore';
 import { GlobalStats } from '../../types/game';
 import { formatKoreanPlayTime, formatKoreanVisits } from '../../utils/formatStats';
 import { sound } from '../../utils/sound';
+
+const CONTACT_EMAIL = 'uxostd@gmail.com';
+const CONTACT_MAILTO =
+  'mailto:uxostd@gmail.com?subject=%5B%EC%8A%A4%EB%85%B8%EC%9A%B0%ED%83%80%EC%9A%B4%5D%20%EA%B4%91%EA%B3%A0%20%C2%B7%20%ED%98%91%EC%97%85%20%EB%AC%B8%EC%9D%98';
 
 const FEATURE_CARDS = [
   {
@@ -45,6 +51,29 @@ export const AboutPage: React.FC = () => {
   const { aboutOpen, closeAboutPage, joined, globalStats } = useGame();
   const [fetchedStats, setFetchedStats] = useState<GlobalStats | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [copiedEmail, setCopiedEmail] = useState(false);
+
+  const handleCopyEmail = async () => {
+    sound.playUiTick(860);
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(CONTACT_EMAIL);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = CONTACT_EMAIL;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedEmail(true);
+      window.setTimeout(() => setCopiedEmail(false), 2400);
+    } catch {
+      window.location.href = CONTACT_MAILTO;
+    }
+  };
 
   useEffect(() => {
     if (!aboutOpen) return;
@@ -102,12 +131,12 @@ export const AboutPage: React.FC = () => {
           {joined ? (
             <>
               <ArrowLeft size={15} />
-              <span>마을로 돌아가기</span>
+              <span>돌아가기</span>
             </>
           ) : (
             <>
               <Play size={14} fill="currentColor" />
-              <span>지금 바로 입장</span>
+              <span>입장하기</span>
             </>
           )}
         </button>
@@ -136,18 +165,16 @@ export const AboutPage: React.FC = () => {
                   }}
                 >
                   <Play size={16} fill="currentColor" />
-                  <span>{joined ? '눈밭으로 돌아가기' : '무료로 바로 입장하기'}</span>
+                  <span>{joined ? '돌아가기' : '입장하기'}</span>
                 </button>
-                <a
-                  href="https://contact.uxostd.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={handleCopyEmail}
                   className="snow-about-secondary-btn"
                 >
-                  <Megaphone size={15} />
-                  <span>협업 · 광고 문의</span>
-                  <ExternalLink size={13} />
-                </a>
+                  {copiedEmail ? <Check size={15} /> : <Mail size={15} />}
+                  <span>{copiedEmail ? '복사됨' : '문의 메일 복사'}</span>
+                </button>
               </div>
             </div>
           </div>
@@ -207,7 +234,7 @@ export const AboutPage: React.FC = () => {
           </div>
         </section>
 
-        {/* Collaboration & In-World Advertising Inquiry Section (contact.uxostd.com) */}
+        {/* Collaboration & In-World Advertising Inquiry Section (uxostd@gmail.com) */}
         <section className="snow-about-collab" id="collab">
           <div className="snow-about-collab-badge">
             <Sparkles size={14} />
@@ -226,24 +253,27 @@ export const AboutPage: React.FC = () => {
             <span>❄️ 브랜드 콜라보 이벤트</span>
           </div>
           <div className="snow-about-collab-cta-row">
-            <a
-              href="https://contact.uxostd.com"
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
+              onClick={handleCopyEmail}
               className="snow-about-collab-btn"
             >
-              <Megaphone size={17} />
-              <span>contact.uxostd.com 협업 문의하기</span>
-              <ExternalLink size={15} />
+              {copiedEmail ? <Check size={17} /> : <Copy size={17} />}
+              <span>
+                {copiedEmail ? '이메일 복사됨' : '이메일 복사'}
+              </span>
+            </button>
+            <a href={CONTACT_MAILTO} className="snow-about-collab-url" style={{ textDecoration: 'underline' }}>
+              <Megaphone size={13} style={{ display: 'inline', verticalAlign: '-2px', marginRight: 5 }} />
+              uxostd@gmail.com · 메일 보내기
             </a>
-            <span className="snow-about-collab-url">https://contact.uxostd.com</span>
           </div>
         </section>
 
         <footer className="snow-about-footer">
           <span>❄️ 스노우타운 (SnowTown) · UXO Studio</span>
-          <a href="https://contact.uxostd.com" target="_blank" rel="noopener noreferrer">
-            contact.uxostd.com
+          <a href={CONTACT_MAILTO}>
+            uxostd@gmail.com
           </a>
         </footer>
       </main>

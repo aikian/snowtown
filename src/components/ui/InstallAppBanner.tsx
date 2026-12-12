@@ -182,19 +182,19 @@ export const InstallAppBanner: React.FC = () => {
               {(env.kind === 'inapp-kakao' || !isIOS) && (
                 <button type="button" className="st-btn primary sm" onClick={openExternalBrowser}>
                   <ExternalLink size={15} />
-                  <span>{isIOS ? 'Safari로 바로 열기' : 'Chrome으로 바로 열기'}</span>
+                  <span>{isIOS ? 'Safari 열기' : 'Chrome 열기'}</span>
                 </button>
               )}
               <button type="button" className="st-btn ghost sm" onClick={copyCurrentUrl}>
                 {copied ? <Check size={14} /> : <Copy size={14} />}
-                <span>{copied ? '주소 복사됨!' : '주소 복사'}</span>
+                <span>{copied ? '복사됨' : '링크 복사'}</span>
               </button>
             </>
           ) : deferredPrompt ? (
             <>
               <button type="button" className="st-btn primary sm" onClick={handleInstallClick}>
                 <Download size={15} />
-                <span>지금 앱 설치하기</span>
+                <span>앱 설치</span>
               </button>
               <button type="button" className="st-btn ghost sm" onClick={closeBanner}>
                 나중에
@@ -202,7 +202,7 @@ export const InstallAppBanner: React.FC = () => {
             </>
           ) : (
             <button type="button" className="st-btn ghost sm" onClick={closeBanner}>
-              알겠어요!
+              확인
             </button>
           )}
         </div>

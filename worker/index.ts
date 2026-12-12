@@ -260,18 +260,18 @@ async function hashIpToNetCode(ip: string): Promise<string> {
 
 function defaultProps() {
   return [
-    { id: 'prop-carrot-1', propType: 'carrot', x: -5.6, z: 3.4 },
+    { id: 'prop-carrot-1', propType: 'carrot', x: -12.6, z: 4.8 },
     { id: 'prop-carrot-2', propType: 'carrot', x: -12.4, z: -18.0 },
-    { id: 'prop-carrot-3', propType: 'carrot', x: 7.4, z: 8.8 },
+    { id: 'prop-carrot-3', propType: 'carrot', x: 11.4, z: 10.4 },
     { id: 'prop-carrot-4', propType: 'carrot', x: -15.0, z: 12.0 },
     { id: 'prop-branches-1', propType: 'branches', x: -14.8, z: -9.5 },
     { id: 'prop-branches-2', propType: 'branches', x: 13.8, z: 9.2 },
     { id: 'prop-branches-3', propType: 'branches', x: 4.5, z: -14.5 },
-    { id: 'prop-bucket-1', propType: 'bucket', x: 4.8, z: 3.5 },
+    { id: 'prop-bucket-1', propType: 'bucket', x: 12.4, z: 3.8 },
     { id: 'prop-bucket-2', propType: 'bucket', x: 19.2, z: 12.8 },
-    { id: 'prop-beanie-1', propType: 'beanie', x: 3.2, z: -5.5 },
+    { id: 'prop-beanie-1', propType: 'beanie', x: 8.8, z: -10.8 },
     { id: 'prop-beanie-2', propType: 'beanie', x: -21.8, z: -4.2 },
-    { id: 'prop-scarf-1', propType: 'scarf', x: -3.2, z: -5.8 },
+    { id: 'prop-scarf-1', propType: 'scarf', x: -8.6, z: -11.2 },
     { id: 'prop-scarf-2', propType: 'scarf', x: -4.2, z: 15.2 },
   ];
 }
@@ -422,8 +422,32 @@ export class SnowRoomDO extends DurableObject<Env> {
       try {
         const parsed = JSON.parse(row.v);
         if (parsed && parsed.roomCode) {
-          if (!parsed.ownerHash) parsed.ownerHash = ownerHash || 'server';
+          let dirty = false;
+          if (!parsed.ownerHash) {
+            parsed.ownerHash = ownerHash || 'server';
+            dirty = true;
+          }
+          if (!parsed.sanitizedV2) {
+            if (Array.isArray(parsed.snowmen)) {
+              parsed.snowmen = parsed.snowmen.filter((sm: any) => {
+                const r0 = sm?.tiers?.[0]?.radius ?? 0;
+                const r1 = sm?.tiers?.[1]?.radius ?? 0;
+                const tooTiny = r0 < 0.62 || (Array.isArray(sm?.tiers) && sm.tiers.length >= 2 && r0 + r1 < 1.15);
+                const inPlaza = Math.hypot(Number(sm?.x) || 0, Number(sm?.z) || 0) < 10.6;
+                return !tooTiny && !inPlaza;
+              });
+            }
+            if (Array.isArray(parsed.snowballs)) {
+              parsed.snowballs = parsed.snowballs.filter(
+                (b: any) => Math.hypot(Number(b?.x) || 0, Number(b?.z) || 0) >= 10.2
+              );
+            }
+            parsed.props = defaultProps();
+            parsed.sanitizedV2 = true;
+            dirty = true;
+          }
           this.room = parsed;
+          if (dirty) this.persistRoom(true);
           return this.room!;
         }
       } catch {
@@ -1133,9 +1157,10 @@ export class SnowRoomDO extends DurableObject<Env> {
           pushingSnowballId: d.pushingSnowballId ? cleanText(d.pushingSnowballId, 32) : null,
           sitting: Boolean(d.sitting),
         };
+        const seq = Number.isFinite(Number(d.seq)) ? Number(d.seq) : 0;
         Object.assign(meta.player, compact);
         this.setMeta(ws, meta);
-        this.broadcast('player:moved', { id: meta.id, ...compact }, meta.id);
+        this.broadcast('player:moved', { id: meta.id, ...compact, seq }, meta.id);
         break;
       }
 
@@ -1296,6 +1321,17 @@ export class SnowRoomDO extends DurableObject<Env> {
       }
 
       case 'snowman:create': {
+        {
+          const pre = d?.snowman;
+          const r0 = Number(pre?.tiers?.[0]?.radius) || 0;
+          const px = Number(pre?.x) || 0;
+          const pz = Number(pre?.z) || 0;
+          // 입구(중앙 광장) 안쪽이나 너무 작은 눈사람은 생성 거부
+          if (Math.hypot(px, pz) < 10.6 || r0 < 0.44) {
+            this.sendEvent(ws, 'snowman:denied', { reason: Math.hypot(px, pz) < 10.6 ? 'plaza' : 'tiny' });
+            return;
+          }
+        }
         const removeIds: string[] = Array.isArray(d.removeBallIds)
           ? d.removeBallIds.slice(0, 4).map((x: unknown) => cleanText(x, 32))
           : [];

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { PerformanceMonitor } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useGame } from '../../store/useGameStore';
@@ -30,10 +31,14 @@ export const GameScene: React.FC = () => {
   // Filter out client-side resident NPCs here so they are NEVER rendered twice (ResidentNPCs owns npc-* avatars!)
   const playerIds = Object.keys(players).filter((pid) => !pid.startsWith('npc-'));
 
+  // 기기 성능에 따라 해상도 자동 조절: 버벅이면 낮추고, 여유 생기면 원래 화질로 복귀
+  const maxDpr = typeof window !== 'undefined' ? Math.min(1.75, window.devicePixelRatio || 1) : 1.5;
+  const [dpr, setDpr] = useState(maxDpr);
+
   return (
     <Canvas
       shadows="percentage"
-      dpr={[1, 1.75]}
+      dpr={dpr}
       camera={{ fov: 45, near: 0.25, far: 540, position: [0, 10, 17] }}
       gl={{
         antialias: true,
@@ -44,6 +49,12 @@ export const GameScene: React.FC = () => {
       }}
       style={{ width: '100%', height: '100%', touchAction: 'none' }}
     >
+      <PerformanceMonitor
+        flipflops={3}
+        onDecline={() => setDpr((d) => Math.max(1, Math.round((d - 0.25) * 100) / 100))}
+        onIncline={() => setDpr((d) => Math.min(maxDpr, Math.round((d + 0.25) * 100) / 100))}
+        onFallback={() => setDpr(1)}
+      />
       <WinterWorld timeOfDay={timeOfDay} />
       <SnowTrailsLayer />
       <SnowDrawingLayer />

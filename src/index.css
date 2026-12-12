@@ -3101,14 +3101,18 @@ input:focus-visible {
 .snow-about-collab-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   padding: 14px 22px;
+  border: none;
   border-radius: 15px;
   background: linear-gradient(135deg, #ffe066, #ff9f43);
   color: #1c1530;
   text-decoration: none;
   font-size: 15px;
   font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
   box-shadow: 0 10px 24px rgba(255, 190, 60, 0.28);
 }
 
@@ -3133,4 +3137,52 @@ input:focus-visible {
   color: #8ee4ff;
   text-decoration: none;
   font-weight: 700;
+}
+
+/* Single-line crisp button protection across Lobby, Modals, and About Page */
+.ac-btn,
+.ac-style-tab,
+.st-btn,
+.st-share-tile span,
+.snow-ad-cta,
+.snow-bday-tabs button,
+.snow-bday-art-toggle button,
+.snow-bday-submit,
+.snow-bday-share-primary,
+.snow-bday-share-sec,
+.snow-bday-brush-btns button,
+.snow-about-back-btn,
+.snow-about-primary-btn,
+.snow-about-secondary-btn,
+.snow-about-collab-btn {
+  white-space: nowrap;
+  word-break: keep-all;
+}
+
+.ac-btn svg,
+.st-btn svg,
+.snow-ad-cta svg,
+.snow-bday-tabs button svg,
+.snow-bday-art-toggle button svg,
+.snow-bday-submit svg,
+.snow-bday-share-primary svg,
+.snow-bday-share-sec svg,
+.snow-about-back-btn svg,
+.snow-about-primary-btn svg,
+.snow-about-secondary-btn svg,
+.snow-about-collab-btn svg {
+  flex-shrink: 0;
+}
+
+/* 방 정보 팝오버가 열려 있을 때 상단 토스트와 겹치지 않게 */
+body.room-pop-open .ac-dialogue-wrap {
+  opacity: 0;
+  pointer-events: none;
+}
+.snow-room-pop-btn {
+  white-space: nowrap;
+  word-break: keep-all;
+}
+.snow-room-pop-btn svg {
+  flex-shrink: 0;
 }

@@ -1,12 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ExternalLink, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Check, Copy, ExternalLink, Mail, Sparkles, X } from 'lucide-react';
 import { useGame } from '../../store/useGameStore';
 import { formatKoreanPlayTime, formatKoreanVisits } from '../../utils/formatStats';
 import { sound } from '../../utils/sound';
 
+const CONTACT_EMAIL = 'uxostd@gmail.com';
+
 export const AdPopupModal: React.FC = () => {
   const { activeAdPopup, setActiveAdPopup, openAboutPage, snowmen, globalStats, joined } = useGame();
   const [tick, setTick] = useState(0);
+  const [copiedEmail, setCopiedEmail] = useState(false);
+
+  useEffect(() => {
+    setCopiedEmail(false);
+  }, [activeAdPopup]);
 
   useEffect(() => {
     if (!activeAdPopup || activeAdPopup.kind !== 'stats') return;
@@ -42,6 +49,25 @@ export const AdPopupModal: React.FC = () => {
   const handleOpenAbout = () => {
     sound.playUiTick(780);
     openAboutPage();
+  };
+
+  const handleCopyEmail = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    sound.playUiTick(860);
+    try {
+      await navigator.clipboard.writeText(CONTACT_EMAIL);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = CONTACT_EMAIL;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCopiedEmail(true);
+    window.setTimeout(() => setCopiedEmail(false), 2400);
   };
 
   const handleClose = (e?: React.MouseEvent) => {
@@ -129,18 +155,37 @@ export const AdPopupModal: React.FC = () => {
 
           <div className="snow-ad-collab-note">
             <Sparkles size={13} />
-            <span>이 전광판·애드벌룬에 브랜드 광고 및 협업이 가능해요</span>
+            <span>브랜드 광고·협업 문의: <strong>{CONTACT_EMAIL}</strong></span>
           </div>
 
           <button
             type="button"
             className="snow-ad-cta"
+            onClick={handleCopyEmail}
+          >
+            {copiedEmail ? <Check size={16} /> : <Mail size={16} />}
+            <span>
+              {copiedEmail ? '메일 복사됨' : '문의 메일 복사'}
+            </span>
+            {!copiedEmail && <Copy size={14} />}
+          </button>
+
+          <button
+            type="button"
+            className="snow-ad-cta"
+            style={{
+              marginTop: 8,
+              background: 'rgba(148, 163, 184, 0.14)',
+              color: '#e2e8f0',
+              border: '1px solid rgba(148, 163, 184, 0.28)',
+              boxShadow: 'none',
+            }}
             onClick={(e) => {
               e.stopPropagation();
               handleOpenAbout();
             }}
           >
-            <span>스노우타운 소개 & 협업 문의 보기</span>
+            <span>소개 페이지</span>
             <ArrowRight size={16} />
           </button>
         </div>

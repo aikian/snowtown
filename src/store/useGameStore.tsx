@@ -361,6 +361,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
     previewTiltX: 0,
   });
 
+  const moveSeqRef = useRef(Date.now());
   const tapPlaceRef = useRef<{ ndcX: number; ndcY: number; seq: number } | null>(null);
   const tapAdRef = useRef<{ ndcX: number; ndcY: number; seq: number } | null>(null);
   const drawDotsRef = useRef<SnowDrawDot[]>([]);
@@ -432,11 +433,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const setPlayersSynced = useCallback(
     (updater: (prev: Record<string, PlayerState>) => Record<string, PlayerState>) => {
-      setPlayers((prev) => {
-        const next = updater(prev);
-        playersRef.current = next;
-        return next;
-      });
+      // React state가 아니라 항상 최신 위치를 가진 ref를 기준으로 갱신해야
+      // 다른 플레이어·NPC가 옛 위치로 튀었다 돌아오는(두 명처럼 보이는) 현상이 없음
+      const next = updater(playersRef.current);
+      playersRef.current = next;
+      setPlayers(next);
     },
     []
   );
@@ -620,8 +621,10 @@ setProps(next);
           dc.onmessage = (ev) => {
             try {
               const msg = JSON.parse(ev.data);
-              if (msg.type === 'move' && playersRef.current[remoteId]) {
-                playersRef.current[remoteId] = { ...playersRef.current[remoteId], ...msg.data };
+              const cur = playersRef.current[remoteId] as (PlayerState & { seq?: number }) | undefined;
+              if (msg.type === 'move' && cur) {
+                if (msg.data?.seq && cur.seq && msg.data.seq <= cur.seq) return; // 순서 뒤바뀐 패킷 무시
+                playersRef.current[remoteId] = { ...cur, ...msg.data };
               }
             } catch {
               // ignore malformed packet
@@ -678,8 +681,14 @@ setProps(next);
       if (Array.isArray(snap.birthdays)) {
         setBirthdays(snap.birthdays);
       }
-      playersRef.current = snap.players;
-      setPlayers(snap.players);
+      // 스냅샷 갱신 시에도 NPC 현재 위치를 유지 (집으로 순간이동 방지)
+      const keptNpcs: Record<string, PlayerState> = {};
+      for (const [id, pl] of Object.entries(playersRef.current)) {
+        if (id.startsWith('npc-')) keptNpcs[id] = pl;
+      }
+      const mergedPlayers = { ...snap.players, ...keptNpcs };
+      playersRef.current = mergedPlayers;
+      setPlayers(mergedPlayers);
       snowballsRef.current = snap.snowballs;
       setSnowballs(snap.snowballs);
       snowmenRef.current = snap.snowmen;
@@ -1045,9 +1054,10 @@ setProps(next);
         });
       });
 
-      socket.on('player:moved', (p: Partial<PlayerState> & { id: string }) => {
+      socket.on('player:moved', (p: Partial<PlayerState> & { id: string; seq?: number }) => {
         if (p.id === socket.id) return;
-        const existing = playersRef.current[p.id];
+        const existing = playersRef.current[p.id] as (PlayerState & { seq?: number }) | undefined;
+        if (existing && p.seq && existing.seq && p.seq <= existing.seq) return; // 늦게 도착한 옛 위치 무시
         if (existing) {
           playersRef.current[p.id] = { ...existing, ...p };
         }
@@ -1061,7 +1071,13 @@ setProps(next);
           localPlayerRef.current.snowHitUntil = p.snowHitUntil;
           localPlayerRef.current.sitting = p.sitting;
         }
-        setPlayersSynced((prev) => ({ ...prev, [p.id]: { ...(prev[p.id] || p), ...p } }));
+        setPlayersSynced((prev) => {
+          const cur = prev[p.id];
+          if (!cur) return { ...prev, [p.id]: p };
+          const { x, y, z, rotY, speed, ...rest } = p;
+          void x; void y; void z; void rotY; void speed;
+          return { ...prev, [p.id]: { ...cur, ...rest } };
+        });
       });
 
       socket.on('snowball:upserted', (ball: SnowballState) => {
@@ -1351,6 +1367,7 @@ setProps(next);
               speed: Math.round(speed * 100) / 100,
               pushingSnowballId,
               sitting: Boolean(me.sitting),
+              seq: ++moveSeqRef.current,
             };
             lastSentMoveRef.current = payload;
 
@@ -1930,6 +1947,16 @@ setProps(next);
         const b2 = snowballsRef.current.find((b) => b.id === action.secondaryTargetId);
         if (!b1 || !b2) return;
         if (Math.max(b1.radius, b2.radius) < 0.44) return;
+        if (Math.hypot(b1.x, b1.z) < PLAZA_RADIUS + 0.1 || Math.hypot(b2.x, b2.z) < PLAZA_RADIUS + 0.1) {
+          sound.playUiTick(360);
+          pushToast({
+            speaker: '중앙 광장',
+            title: '광장 안에서는 눈사람을 만들 수 없어요',
+            subtitle: '눈덩이를 광장 밖 눈밭으로 굴려 주세요 ❄️',
+            accent: '#5caee8',
+          });
+          break;
+        }
         const [bottom, top] = b1.radius >= b2.radius ? [b1, b2] : [b2, b1];
         const tiers = [{ radius: bottom.radius }, { radius: top.radius }];
         const evalRes = evaluateSnowman(tiers);

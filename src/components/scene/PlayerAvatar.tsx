@@ -1,6 +1,9 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
+
+const FAR_LABEL_OUT = 22; // 이 거리보다 멀어지면 점으로
+const FAR_LABEL_IN = 19; // 이 거리보다 가까워지면 다시 이름표로
 import * as THREE from 'three';
 import { EmoteType, HatStyle, PlayerState, PropType } from '../../types/game';
 import { useGame } from '../../store/useGameStore';
@@ -229,9 +232,22 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
     ? localPlayerRef.current
     : playersRef.current[playerId];
 
-  useFrame(({ clock }, delta) => {
+  // 멀리 있는 플레이어는 이름표·말풍선 대신 머리 위 색 점만 표시 (히스테리시스로 깜빡임 방지)
+  const [isFar, setIsFar] = useState(false);
+  const isFarRef = useRef(false);
+
+  useFrame(({ clock, camera }, delta) => {
     const p = isLocal ? localPlayerRef.current : playersRef.current[playerId];
     if (!p || !groupRef.current) return;
+
+    if (!isLocal) {
+      const d = Math.hypot(camera.position.x - p.x, camera.position.z - p.z);
+      const nextFar = isFarRef.current ? d > FAR_LABEL_IN : d > FAR_LABEL_OUT;
+      if (nextFar !== isFarRef.current) {
+        isFarRef.current = nextFar;
+        setIsFar(nextFar);
+      }
+    }
 
     const dt = Math.min(delta, 0.05);
     if (!initialized.current) {
@@ -725,7 +741,14 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
           )}
         </group>
 
-        {!photoMode && (
+        {!photoMode && isFar && (
+          <mesh position={[0, 2.05, 0]} renderOrder={10}>
+            <sphereGeometry args={[0.16, 10, 8]} />
+            <meshBasicMaterial color={appearance.coatColor} depthTest={false} transparent opacity={0.95} />
+          </mesh>
+        )}
+
+        {!photoMode && !isFar && (
           <Html
             position={[0, 2.12, 0]}
             center

@@ -83,6 +83,10 @@ export const MobileHUD: React.FC = () => {
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [roomInfoOpen, setRoomInfoOpen] = useState(false);
+  useEffect(() => {
+    document.body.classList.toggle('room-pop-open', roomInfoOpen);
+    return () => document.body.classList.remove('room-pop-open');
+  }, [roomInfoOpen]);
   // Collapsed by default so the screen stays ultra-clean! Expand only when fine-tuning angles/shapes.
   const [diyExpanded, setDiyExpanded] = useState(false);
   const [hitSplatActive, setHitSplatActive] = useState(false);
@@ -455,7 +459,7 @@ export const MobileHUD: React.FC = () => {
                   }}
                 >
                   <Share2 size={13} />
-                  <span>친구 초대하기</span>
+                  <span>초대하기</span>
                 </button>
                 <button
                   type="button"
@@ -465,7 +469,7 @@ export const MobileHUD: React.FC = () => {
                     openAboutPage();
                   }}
                 >
-                  <span>소개·협업</span>
+                  <span>소개</span>
                 </button>
               </div>
             </div>

@@ -427,10 +427,6 @@ class CozySoundEngine {
   private windStarted = false;
   private windGain: GainNode | null = null;
   private bgmStarted = false;
-  private bgmTimer: number | null = null;
-  private bgmBar = 0;
-  private bgmStep = 0;
-  private nextStepTime = 0;
   private lastStepTime = 0;
   private lastRollTime = 0;
 
@@ -442,7 +438,12 @@ class CozySoundEngine {
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
 
-      const ctx = new AudioCtx();
+      let ctx: AudioContext;
+      try {
+        ctx = new AudioCtx({ latencyHint: 'balanced' });
+      } catch {
+        ctx = new AudioCtx();
+      }
       const compressor = ctx.createDynamicsCompressor();
       compressor.threshold.value = -14;
       compressor.knee.value = 18;
@@ -489,7 +490,6 @@ class CozySoundEngine {
           this.ctx.suspend().catch(() => {});
         } else {
           this.ctx.resume().catch(() => {});
-          this.nextStepTime = Math.max(this.nextStepTime, this.ctx.currentTime + 0.08);
         }
       });
     }
@@ -549,41 +549,89 @@ class CozySoundEngine {
   private startChristmasBgm() {
     if (!this.ctx || !this.bgmBus || this.bgmStarted) return;
     this.bgmStarted = true;
-    this.bgmBar = 0;
-    this.bgmStep = 0;
-    this.nextStepTime = this.ctx.currentTime + 0.14;
+    // BGM을 실시간 합성하지 않고 한 번만 오프라인 렌더링 → 무한 루프 재생.
+    // 메인 스레드가 버벅여도(3D 렌더, GC) 음악이 끊기거나 지지직거리지 않음.
+    void this.renderAndLoopBgm();
+  }
 
-    // 104 BPM -> 1 eighth-note step = 60 / 104 / 2 = 0.28846s
+  private async renderAndLoopBgm() {
+    const live = this.ctx;
+    const liveBus = this.bgmBus;
+    if (!live || !liveBus) return;
+
+    // 104 BPM -> 1 eighth-note step = 60 / 104 / 2
     const eighthSec = 60 / 104 / 2;
+    const loopSec = CHRISTMAS_MEDLEY.length * 8 * eighthSec;
+    const tailSec = 3;
+    const sr = 32000; // 음악용으로 충분한 품질, 메모리 절약
+    const OfflineCtx =
+      window.OfflineAudioContext ||
+      (window as unknown as { webkitOfflineAudioContext: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+    if (!OfflineCtx) return;
 
-    const tick = () => {
-      if (!this.ctx || !this.bgmBus) return;
-      if (this.ctx.state !== 'running' || document.hidden) return;
-
-      const now = this.ctx.currentTime;
-      if (this.nextStepTime < now - 0.2) {
-        this.nextStepTime = now + 0.06;
+    let rendered: AudioBuffer;
+    try {
+      const off = new OfflineCtx(2, Math.ceil((loopSec + tailSec) * sr), sr);
+      const offBus = off.createGain();
+      offBus.gain.value = 1;
+      offBus.connect(off.destination);
+      const offSend = off.createGain();
+      offSend.gain.value = 0.42;
+      try {
+        const convolver = off.createConvolver();
+        convolver.buffer = this.buildReverbImpulse(off as unknown as AudioContext, 2.0, 2.6);
+        const wetFilter = off.createBiquadFilter();
+        wetFilter.type = 'lowpass';
+        wetFilter.frequency.value = 3100;
+        offSend.connect(convolver);
+        convolver.connect(wetFilter);
+        wetFilter.connect(offBus);
+      } catch {
+        offSend.connect(offBus);
       }
 
-      const lookAhead = now + 0.28;
-      while (this.nextStepTime < lookAhead) {
-        const isOffBeat = this.bgmStep % 2 === 1;
-        const swingOffset = isOffBeat ? eighthSec * 0.08 : 0;
-        const when = this.nextStepTime + swingOffset;
-
-        this.scheduleBgmStep(this.bgmBar, this.bgmStep, when, eighthSec);
-
-        this.nextStepTime += eighthSec;
-        this.bgmStep += 1;
-        if (this.bgmStep >= 8) {
-          this.bgmStep = 0;
-          this.bgmBar = (this.bgmBar + 1) % CHRISTMAS_MEDLEY.length;
+      // 기존 악기 함수들을 오프라인 그래프에 동기적으로 스케줄
+      const saved = { ctx: this.ctx, bus: this.bgmBus, send: this.reverbSend };
+      this.ctx = off as unknown as AudioContext;
+      this.bgmBus = offBus;
+      this.reverbSend = offSend;
+      try {
+        let t = 0.02;
+        for (let bar = 0; bar < CHRISTMAS_MEDLEY.length; bar++) {
+          for (let step = 0; step < 8; step++) {
+            const swing = step % 2 === 1 ? eighthSec * 0.08 : 0;
+            this.scheduleBgmStep(bar, step, t + swing, eighthSec);
+            t += eighthSec;
+          }
         }
+      } finally {
+        this.ctx = saved.ctx;
+        this.bgmBus = saved.bus;
+        this.reverbSend = saved.send;
       }
-    };
 
-    this.bgmTimer = window.setInterval(tick, 100);
-    tick();
+      rendered = await off.startRendering();
+    } catch {
+      return;
+    }
+
+    // 리버브 꼬리를 루프 앞부분에 겹쳐 넣어 이음새 없이 반복
+    const loopLen = Math.floor(loopSec * sr);
+    const loopBuf = live.createBuffer(2, loopLen, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const src = rendered.getChannelData(ch);
+      const dst = loopBuf.getChannelData(ch);
+      dst.set(src.subarray(0, loopLen));
+      const tail = src.subarray(loopLen);
+      for (let i = 0; i < tail.length && i < loopLen; i++) dst[i] += tail[i];
+    }
+
+    if (this.ctx !== live || !this.bgmBus) return;
+    const node = live.createBufferSource();
+    node.buffer = loopBuf;
+    node.loop = true;
+    node.connect(this.bgmBus);
+    node.start(live.currentTime + 0.05);
   }
 
   private scheduleBgmStep(barIdx: number, step: number, when: number, eighthSec: number) {

@@ -97,7 +97,7 @@ export const LobbyOverlay: React.FC = () => {
               <div className="ac-queue-meta">전체 대기 인원: {queueState.totalQueued}명</div>
             </div>
             <button type="button" className="ac-btn cream" onClick={cancelQueue}>
-              대기 취소하고 돌아가기
+              대기 취소
             </button>
           </div>
         </div>
@@ -256,7 +256,7 @@ export const LobbyOverlay: React.FC = () => {
                 }
               >
                 {connecting ? <Loader2 size={18} className="spin" /> : <Ticket size={18} />}
-                <span>초대장으로 바로 입장하기</span>
+                <span>초대장 입장</span>
               </button>
             )}
 
@@ -274,7 +274,7 @@ export const LobbyOverlay: React.FC = () => {
               }
             >
               {connecting ? <Loader2 size={18} className="spin" /> : <Globe size={18} />}
-              <span>{isFull ? '오픈 서버 대기열 입장' : '오픈 서버 입장'}</span>
+              <span>{isFull ? '대기열 입장' : '오픈 서버'}</span>
             </button>
 
             <button
@@ -292,7 +292,7 @@ export const LobbyOverlay: React.FC = () => {
             >
               <Wifi size={18} />
               <span>
-                네트워크 서버 (와이파이·핫스팟{serverStats.networkPlayers > 0 ? ` · ${serverStats.networkPlayers}명` : ''})
+                와이파이 서버{serverStats.networkPlayers > 0 ? ` (${serverStats.networkPlayers}명)` : ''}
               </span>
             </button>
 
@@ -302,7 +302,7 @@ export const LobbyOverlay: React.FC = () => {
               onClick={() => joinGame({ name, appearance, mode: 'solo' })}
             >
               <Compass size={17} />
-              <span>혼자 마을 산책 (내 기기 실행)</span>
+              <span>혼자 산책하기</span>
             </button>
           </div>
         </div>

@@ -481,18 +481,18 @@ export function getSurfaceType(x: number, z: number): 'ice' | 'stone' | 'snow' {
 
 export function getInitialWorldProps(): WorldPropItem[] {
   return [
-    { id: 'prop-carrot-1', propType: 'carrot', x: -5.6, z: 3.4 },
+    { id: 'prop-carrot-1', propType: 'carrot', x: -12.6, z: 4.8 },
     { id: 'prop-carrot-2', propType: 'carrot', x: -12.4, z: -18.0 },
-    { id: 'prop-carrot-3', propType: 'carrot', x: 7.4, z: 8.8 },
+    { id: 'prop-carrot-3', propType: 'carrot', x: 11.4, z: 10.4 },
     { id: 'prop-carrot-4', propType: 'carrot', x: -15.0, z: 12.0 },
     { id: 'prop-branches-1', propType: 'branches', x: -14.8, z: -9.5 },
     { id: 'prop-branches-2', propType: 'branches', x: 13.8, z: 9.2 },
     { id: 'prop-branches-3', propType: 'branches', x: 4.5, z: -14.5 },
-    { id: 'prop-bucket-1', propType: 'bucket', x: 4.8, z: 3.5 },
+    { id: 'prop-bucket-1', propType: 'bucket', x: 12.4, z: 3.8 },
     { id: 'prop-bucket-2', propType: 'bucket', x: 19.2, z: 12.8 },
-    { id: 'prop-beanie-1', propType: 'beanie', x: 3.2, z: -5.5 },
+    { id: 'prop-beanie-1', propType: 'beanie', x: 8.8, z: -10.8 },
     { id: 'prop-beanie-2', propType: 'beanie', x: -21.8, z: -4.2 },
-    { id: 'prop-scarf-1', propType: 'scarf', x: -3.2, z: -5.8 },
+    { id: 'prop-scarf-1', propType: 'scarf', x: -8.6, z: -11.2 },
     { id: 'prop-scarf-2', propType: 'scarf', x: -4.2, z: 15.2 },
   ];
 }
