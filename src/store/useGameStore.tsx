@@ -1,11 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createRealtimeClient, RealtimeClient } from '../lib/realtimeClient';
 import {
+  BirthdayMessage,
   BlockPlacementState,
   BlockShape,
   CarryItem,
   ContextAction,
   EmoteType,
+  GlobalStats,
   GroundSnowBlock,
   IglooGuide,
   IglooSize,
@@ -25,7 +27,7 @@ import {
   WorldPropItem,
 } from '../types/game';
 import { BLOCK_SHAPE_META, BLOCK_UNIT, CARVE_MIN_RADIUS, getBlocksFromSnowballRadius } from '../utils/blockShapes';
-import { evaluateSnowman, getInitialWorldProps, PROP_META } from '../utils/worldData';
+import { evaluateSnowman, getInitialWorldProps, PLAZA_RADIUS, PROP_META } from '../utils/worldData';
 import { sound } from '../utils/sound';
 import { hapticTap } from '../utils/haptic';
 import { emitSnowVfx } from '../components/scene/SnowVfxSystem';
@@ -54,16 +56,32 @@ export interface CameraJuiceState {
   knockVz: number;
 }
 
+export interface AdPopupPayload {
+  id: string;
+  source: 'billboard' | 'balloon' | 'blimp';
+  kind?: 'ad' | 'leaderboard' | 'stats' | 'birthday';
+  badge: string;
+  headline: string;
+  subline: string;
+  cta?: string;
+  imageUrl?: string;
+  accent?: string;
+}
+
 interface GameContextValue {
   joined: boolean;
   mode: NetworkMode;
   connected: boolean;
   connecting: boolean;
   roomCode: string;
+  roomLabel: string;
   inviteToken: string;
   hostName: string;
   onlineServerPlayers: number;
   maxServerPlayers: number;
+  globalStats: GlobalStats;
+  birthdays: BirthdayMessage[];
+  featuredBirthdayId: string | null;
   queueState: QueueState | null;
   joinError: string | null;
   p2pCount: number;
@@ -86,6 +104,8 @@ interface GameContextValue {
   toasts: ToastMessage[];
   photoMode: boolean;
   carveModalBallId: string | null;
+  activeAdPopup: AdPopupPayload | null;
+  aboutOpen: boolean;
   placementUI: {
     rotDeg: number;
     tiltDeg: number;
@@ -111,6 +131,7 @@ interface GameContextValue {
   propsRef: React.MutableRefObject<WorldPropItem[]>;
   placementRef: React.MutableRefObject<BlockPlacementState>;
   tapPlaceRef: React.MutableRefObject<{ ndcX: number; ndcY: number; seq: number } | null>;
+  tapAdRef: React.MutableRefObject<{ ndcX: number; ndcY: number; seq: number } | null>;
   drawDotsRef: React.MutableRefObject<SnowDrawDot[]>;
   drawStrokeQueueRef: React.MutableRefObject<Array<{ ndcX: number; ndcY: number; isStart?: boolean; strokeId?: string }>>;
   juiceRef: React.MutableRefObject<CameraJuiceState>;
@@ -136,6 +157,10 @@ interface GameContextValue {
   clearSnowDrawing: () => void;
   setPhotoMode: (v: boolean) => void;
   setCarveModalBallId: (id: string | null) => void;
+  setActiveAdPopup: (ad: AdPopupPayload | null) => void;
+  setBirthdays: (items: BirthdayMessage[]) => void;
+  openAboutPage: () => void;
+  closeAboutPage: () => void;
   pushToast: (toast: Omit<ToastMessage, 'id'>) => void;
   triggerPrimaryAction: () => void;
   placeBlockAtPreview: () => void;
@@ -225,10 +250,22 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [roomCode, setRoomCode] = useState('SOLO');
+  const [roomLabel, setRoomLabel] = useState('혼자 산책');
   const [inviteToken, setInviteToken] = useState('');
   const [hostName, setHostName] = useState('');
   const [onlineServerPlayers, setOnlineServerPlayers] = useState(0);
-  const [maxServerPlayers, setMaxServerPlayers] = useState(100);
+  const [maxServerPlayers, setMaxServerPlayers] = useState(40);
+  const [globalStats, setGlobalStats] = useState<GlobalStats>({
+    totalVisits: 0,
+    totalPlaySeconds: 0,
+    updatedAt: Date.now(),
+  });
+  const [birthdays, setBirthdays] = useState<BirthdayMessage[]>([]);
+  const [featuredBirthdayId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const p = new URLSearchParams(window.location.search).get('bday');
+    return p ? p.trim().slice(0, 32) : null;
+  });
   const [queueState, setQueueState] = useState<QueueState | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [p2pCount, setP2pCount] = useState(0);
@@ -250,6 +287,11 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [photoMode, setPhotoMode] = useState(false);
   const [carveModalBallId, setCarveModalBallId] = useState<string | null>(null);
+  const [activeAdPopup, setActiveAdPopup] = useState<AdPopupPayload | null>(null);
+  const [aboutOpen, setAboutOpen] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return /\/about\/?$/.test(window.location.pathname);
+  });
   const [placementUI, setPlacementUI] = useState<{
     rotDeg: number;
     tiltDeg: number;
@@ -320,6 +362,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   const tapPlaceRef = useRef<{ ndcX: number; ndcY: number; seq: number } | null>(null);
+  const tapAdRef = useRef<{ ndcX: number; ndcY: number; seq: number } | null>(null);
   const drawDotsRef = useRef<SnowDrawDot[]>([]);
   const drawStrokeQueueRef = useRef<Array<{ ndcX: number; ndcY: number; isStart?: boolean; strokeId?: string }>>([]);
 
@@ -341,6 +384,41 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     contextActionRef.current = contextAction;
   }, [contextAction]);
+
+  // Sync /snowtown/about route with browser back/forward navigation
+  useEffect(() => {
+    const onPopState = () => {
+      setAboutOpen(/\/about\/?$/.test(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const openAboutPage = useCallback(() => {
+    setActiveAdPopup(null);
+    setAboutOpen(true);
+    try {
+      const base = window.location.pathname.startsWith('/snowtown') ? '/snowtown' : '';
+      const targetPath = `${base}/about`;
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({ snowtownAbout: true }, '', targetPath);
+      }
+    } catch {
+      // Ignore history API errors in restricted contexts
+    }
+  }, []);
+
+  const closeAboutPage = useCallback(() => {
+    setAboutOpen(false);
+    try {
+      if (/\/about\/?$/.test(window.location.pathname)) {
+        const base = window.location.pathname.startsWith('/snowtown') ? '/snowtown/' : '/';
+        window.history.pushState({}, '', base);
+      }
+    } catch {
+      // Ignore
+    }
+  }, []);
 
   // Automatically follow real-world local clock for sky, lighting, and atmosphere
   useEffect(() => {
@@ -364,19 +442,15 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const setSnowballsSynced = useCallback((updater: (prev: SnowballState[]) => SnowballState[]) => {
-    setSnowballs((prev) => {
-      const next = updater(prev);
-      snowballsRef.current = next;
-      return next;
-    });
+    const next = updater(snowballsRef.current);
+snowballsRef.current = next;
+setSnowballs(next);
   }, []);
 
   const setSnowmenSynced = useCallback((updater: (prev: SnowmanState[]) => SnowmanState[]) => {
-    setSnowmen((prev) => {
-      const next = updater(prev);
-      snowmenRef.current = next;
-      return next;
-    });
+    const next = updater(snowmenRef.current);
+snowmenRef.current = next;
+setSnowmen(next);
   }, []);
 
   const setPlacedBlocksSynced = useCallback(
@@ -410,11 +484,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const setPropsSynced = useCallback((updater: (prev: WorldPropItem[]) => WorldPropItem[]) => {
-    setProps((prev) => {
-      const next = updater(prev);
-      propsRef.current = next;
-      return next;
-    });
+    const next = updater(propsRef.current);
+propsRef.current = next;
+setProps(next);
   }, []);
 
   const pushToast = useCallback((toast: Omit<ToastMessage, 'id'>) => {
@@ -585,11 +657,27 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const applySnapshot = useCallback(
     (snap: RoomSnapshot, selfId?: string) => {
       setRoomCode(snap.roomCode);
+      setRoomLabel(
+        snap.roomLabel ||
+          (snap.networkMode === 'local'
+            ? '같은 네트워크 방'
+            : snap.roomCode === 'OPEN'
+              ? '1번 방'
+              : /^OPEN-(\d+)$/.test(snap.roomCode)
+                ? `${snap.roomCode.replace('OPEN-', '')}번 방`
+                : '1번 방')
+      );
       setInviteToken(snap.inviteToken || '');
       setHostName(snap.hostName || '');
       setMode(snap.networkMode || 'server');
       setOnlineServerPlayers(snap.onlineServerPlayers ?? 0);
-      setMaxServerPlayers(snap.maxServerPlayers ?? 30);
+      setMaxServerPlayers(snap.maxServerPlayers ?? 40);
+      if (snap.globalStats) {
+        setGlobalStats(snap.globalStats);
+      }
+      if (Array.isArray(snap.birthdays)) {
+        setBirthdays(snap.birthdays);
+      }
       playersRef.current = snap.players;
       setPlayers(snap.players);
       snowballsRef.current = snap.snowballs;
@@ -619,7 +707,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       {
         id: uid('sb'),
         x: -3.4,
-        z: 9.2,
+        z: 14.2,
         vx: 0,
         vz: 0,
         radius: 0.58,
@@ -632,7 +720,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       {
         id: uid('sb'),
         x: 3.4,
-        z: 9.5,
+        z: 14.5,
         vx: 0,
         vz: 0,
         radius: 0.38,
@@ -842,6 +930,18 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       );
 
+      socket.on('stats:update', (st: GlobalStats) => {
+        if (st && typeof st.totalVisits === 'number') {
+          setGlobalStats(st);
+        }
+      });
+
+      socket.on('birthdays:synced', (items: BirthdayMessage[]) => {
+        if (Array.isArray(items)) {
+          setBirthdays(items);
+        }
+      });
+
       socket.on('room:snapshot', (snap: RoomSnapshot) => {
         setConnecting(false);
         setQueueState(null);
@@ -992,6 +1092,18 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         } else {
           // Only trigger React state update when a brand-new snowball ID is added (deduplicated!)
           setSnowballsSynced((prev) => (prev.some((b) => b.id === ball.id) ? prev : [...prev, ball]));
+        }
+      });
+
+      socket.on('prop:denied', () => {
+        // Someone else grabbed it first: cancel our phantom copy (anti-duplication)
+        if (localPlayerRef.current.carrying?.kind === 'prop') {
+          localPlayerRef.current.carrying = null;
+          setPlayersSynced((prev) => ({
+            ...prev,
+            [localPlayerRef.current.id]: { ...localPlayerRef.current },
+          }));
+          socket.emit('player:carry', { carrying: null });
         }
       });
 
@@ -1778,6 +1890,16 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
       case 'make_snowball': {
         const fx = me.x + Math.sin(me.rotY) * 1.25;
         const fz = me.z + Math.cos(me.rotY) * 1.25;
+        if (Math.hypot(me.x, me.z) < PLAZA_RADIUS || Math.hypot(fx, fz) < PLAZA_RADIUS) {
+          sound.playUiTick(360);
+          pushToast({
+            speaker: '중앙 광장',
+            title: '광장 타일 밖 눈밭에서 눈을 뭉칠 수 있어요!',
+            subtitle: '바깥 순백 눈밭으로 조금만 걸어 나가보세요 ❄️',
+            accent: '#5caee8',
+          });
+          break;
+        }
         const now = Date.now();
         const ball: SnowballState = {
           id: uid('sb'),
@@ -1796,7 +1918,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         hapticTap(15);
         emitSnowVfx(fx, 0.2, fz, 'place');
         juiceRef.current.squashY = 0.86;
-        setSnowballsSynced((prev) => [...prev.slice(-26), ball]);
+        setSnowballsSynced((prev) => [...prev.slice(-59), ball]);
         if (isOnline && socketRef.current?.connected) {
           socketRef.current.emit('snowball:create', ball);
         }
@@ -1807,6 +1929,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const b1 = snowballsRef.current.find((b) => b.id === action.targetId);
         const b2 = snowballsRef.current.find((b) => b.id === action.secondaryTargetId);
         if (!b1 || !b2) return;
+        if (Math.max(b1.radius, b2.radius) < 0.44) return;
         const [bottom, top] = b1.radius >= b2.radius ? [b1, b2] : [b2, b1];
         const tiers = [{ radius: bottom.radius }, { radius: top.radius }];
         const evalRes = evaluateSnowman(tiers);
@@ -1890,11 +2013,9 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         juiceRef.current.squashY = 0.9;
         if (isOnline && socketRef.current?.connected) {
           socketRef.current.emit('prop:pickup', { propId: item.id });
+          setPropsSynced((prev) => prev.filter((p) => p.id !== item.id));
         } else {
           setPropsSynced((prev) => prev.filter((p) => p.id !== item.id));
-          window.setTimeout(() => {
-            setPropsSynced((prev) => [...prev, { ...item, id: uid('prop') }]);
-          }, 18000);
         }
         updateLocalCarrying({ kind: 'prop', propType: item.propType });
         break;
@@ -2016,10 +2137,14 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         connected,
         connecting,
         roomCode,
+        roomLabel,
         inviteToken,
         hostName,
         onlineServerPlayers,
         maxServerPlayers,
+        globalStats,
+        birthdays,
+        featuredBirthdayId,
         queueState,
         joinError,
         p2pCount,
@@ -2042,6 +2167,8 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         toasts,
         photoMode,
         carveModalBallId,
+        activeAdPopup,
+        aboutOpen,
         placementUI,
         joyRef,
         cameraYawRef,
@@ -2059,6 +2186,7 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         propsRef,
         placementRef,
         tapPlaceRef,
+        tapAdRef,
         drawDotsRef,
         drawStrokeQueueRef,
         juiceRef,
@@ -2077,6 +2205,10 @@ export const GameProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearSnowDrawing,
         setPhotoMode,
         setCarveModalBallId,
+        setActiveAdPopup,
+        setBirthdays,
+        openAboutPage,
+        closeAboutPage,
         pushToast,
         triggerPrimaryAction,
         placeBlockAtPreview,

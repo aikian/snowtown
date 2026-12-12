@@ -2,7 +2,16 @@ import React, { useEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { EmoteType, PlayerAppearance, PlayerState } from '../../types/game';
 import { useGame } from '../../store/useGameStore';
-import { CAMPFIRE_POS, FESTIVAL_TREE_POS, FROZEN_POND, ISLAND_RADIUS } from '../../utils/worldData';
+import {
+  FENCES,
+  FESTIVAL_TREE_POS,
+  FROZEN_POND,
+  HIGHWAY_BILLBOARDS,
+  ISLAND_RADIUS,
+  ROCKS,
+  TREES,
+  VERTICAL_AD_TOWERS,
+} from '../../utils/worldData';
 import { PlayerAvatar } from './PlayerAvatar';
 import { emitSnowVfx } from './SnowVfxSystem';
 import { sound } from '../../utils/sound';
@@ -24,7 +33,7 @@ export const RESIDENT_NPCS: NpcProfile[] = [
     id: 'npc-1',
     name: '포근한눈토끼',
     homeX: -3.5,
-    homeZ: 10.5,
+    homeZ: 17.5,
     patrolRadius: 11,
     speed: 3.6,
     behavior: 'snowball_roller',
@@ -45,10 +54,10 @@ export const RESIDENT_NPCS: NpcProfile[] = [
   {
     id: 'npc-2',
     name: '신나는북극곰',
-    homeX: -9.5,
-    homeZ: -9.5,
-    patrolRadius: 10,
-    speed: 3.3,
+    homeX: 0,
+    homeZ: 0,
+    patrolRadius: 72,
+    speed: 4.3,
     behavior: 'igloo_builder',
     appearance: {
       hatStyle: 'bear',
@@ -58,10 +67,10 @@ export const RESIDENT_NPCS: NpcProfile[] = [
       skinColor: '#f7cba2',
     },
     chatLines: [
-      '이글루 2층은 두 블록 사이를 터치해봐!',
-      '점프해서 이글루 지붕 위로 올라갈 수 있어!',
+      '와~ 맵 저 끝까지 엄청 넓다! 탐험 중 🧭',
       '북동쪽 구석 대형 트리 구경 가볼래? 🎄',
-      '블록 같이 쌓으니까 금방이네!',
+      '전광판 앞뒤로 다 보이네! 눌러봐 👀',
+      '이글루 2층은 두 블록 사이를 터치해봐!',
     ],
   },
   {
@@ -104,7 +113,7 @@ export const RESIDENT_NPCS: NpcProfile[] = [
     chatLines: [
       '스노우타운에 온 걸 환영해! ✨',
       '위 연필 버튼으로 눈밭에 그림 그려봐!',
-      '모닥불 앞이 제일 따뜻해 🔥',
+      '중앙 대형 트리 앞에서 사진 찍자 🎄',
       '친구 초대해서 같이 놀자~',
     ],
   },
@@ -121,6 +130,10 @@ interface NpcRuntime {
   lastHitUntil: number;
   retaliateAt: number;
   skateAngle: number;
+  stuckTime: number;
+  lastProgressX: number;
+  lastProgressZ: number;
+  waypointStartedAt: number;
 }
 
 function pickNextWaypoint(profile: NpcProfile): { x: number; z: number } {
@@ -128,12 +141,9 @@ function pickNextWaypoint(profile: NpcProfile): { x: number; z: number } {
   const dist = (0.35 + Math.random() * 0.65) * profile.patrolRadius;
   let x = profile.homeX + Math.cos(angle) * dist;
   let z = profile.homeZ + Math.sin(angle) * dist;
-  // Avoid campfire & festival tree centers
-  if (Math.hypot(x - CAMPFIRE_POS.x, z - CAMPFIRE_POS.z) < 3.0) {
-    x += 3.5;
-  }
-  if (Math.hypot(x - FESTIVAL_TREE_POS.x, z - FESTIVAL_TREE_POS.z) < 3.4) {
-    x -= 3.5;
+  // Avoid giant centerpiece tree
+  if (Math.hypot(x - FESTIVAL_TREE_POS.x, z - FESTIVAL_TREE_POS.z) < 4.2) {
+    x += 4.6;
   }
   const r = Math.hypot(x, z);
   if (r > ISLAND_RADIUS - 8) {
@@ -144,8 +154,23 @@ function pickNextWaypoint(profile: NpcProfile): { x: number; z: number } {
   return { x, z };
 }
 
+function pickTurnAroundWaypoint(px: number, pz: number, curRotY: number): { x: number; z: number } {
+  // Turn ~180 degrees around (+/- 45 deg) and walk 9-16m clear of the obstacle!
+  const backAngle = curRotY + Math.PI + (Math.random() - 0.5) * 1.4;
+  const dist = 9 + Math.random() * 7;
+  let x = px + Math.sin(backAngle) * dist;
+  let z = pz + Math.cos(backAngle) * dist;
+  const r = Math.hypot(x, z);
+  if (r > ISLAND_RADIUS - 10) {
+    const k = (ISLAND_RADIUS - 10) / r;
+    x *= k;
+    z *= k;
+  }
+  return { x, z };
+}
+
 export const ResidentNPCs: React.FC = () => {
-  const { joined, mode, playersRef, localPlayerRef, snowballsRef, thrownRef } = useGame();
+  const { joined, mode, playersRef, localPlayerRef, snowballsRef, thrownRef, placedBlocksRef } = useGame();
   const runtimeRef = useRef<Record<string, NpcRuntime>>({});
 
   // Register all 4 resident NPCs into playersRef so they render via PlayerAvatar & participate in snowball fights!
@@ -184,6 +209,10 @@ export const ResidentNPCs: React.FC = () => {
           lastHitUntil: 0,
           retaliateAt: 0,
           skateAngle: i * 1.4,
+          stuckTime: 0,
+          lastProgressX: npc.homeX,
+          lastProgressZ: npc.homeZ,
+          waypointStartedAt: now,
         };
       }
     }
@@ -322,11 +351,47 @@ export const ResidentNPCs: React.FC = () => {
           p.z += dirZ * move;
           p.speed = profile.speed;
 
-          // Keep clear of campfire & giant tree
-          const cfD = Math.hypot(p.x - CAMPFIRE_POS.x, p.z - CAMPFIRE_POS.z);
-          if (cfD < 2.2 && cfD > 0.01) {
-            p.x = CAMPFIRE_POS.x + ((p.x - CAMPFIRE_POS.x) / cfD) * 2.2;
-            p.z = CAMPFIRE_POS.z + ((p.z - CAMPFIRE_POS.z) / cfD) * 2.2;
+          // Resolve collisions against fences, giant tree, rocks, trees, billboards, towers & placed igloo blocks!
+          let bumped = false;
+          const pushOut = (ox: number, oz: number, minR: number) => {
+            const odx = p.x - ox;
+            const odz = p.z - oz;
+            const od = Math.hypot(odx, odz);
+            if (od < minR && od > 0.001) {
+              p.x = ox + (odx / od) * minR;
+              p.z = oz + (odz / od) * minR;
+              bumped = true;
+            }
+          };
+
+          pushOut(FESTIVAL_TREE_POS.x, FESTIVAL_TREE_POS.z, FESTIVAL_TREE_POS.radius + 0.65);
+          for (const f of FENCES) pushOut(f.x, f.z, 1.35);
+          for (const r of ROCKS) pushOut(r.x, r.z, r.radius + 0.65);
+          for (const tr of TREES) pushOut(tr.x, tr.z, tr.radius + 0.65);
+          for (const bb of HIGHWAY_BILLBOARDS) pushOut(bb.x, bb.z, 2.1);
+          for (const vt of VERTICAL_AD_TOWERS) pushOut(vt.x, vt.z, 2.7);
+          for (const pb of placedBlocksRef.current) {
+            if (pb.y < 1.2) pushOut(pb.x, pb.z, 0.95);
+          }
+
+          // Anti-stuck detector: if blocked by logs/fences/structures or stalling, immediately turn around!
+          const progDist = Math.hypot(p.x - rt.lastProgressX, p.z - rt.lastProgressZ);
+          if (progDist > 0.45 && !bumped) {
+            rt.lastProgressX = p.x;
+            rt.lastProgressZ = p.z;
+            rt.stuckTime = 0;
+          } else {
+            rt.stuckTime += dt * (bumped ? 2.4 : 1.0);
+          }
+
+          if (rt.stuckTime > 0.55 || now - rt.waypointStartedAt > 18000) {
+            const turnWp = pickTurnAroundWaypoint(p.x, p.z, p.rotY);
+            rt.targetX = turnWp.x;
+            rt.targetZ = turnWp.z;
+            rt.stuckTime = 0;
+            rt.lastProgressX = p.x;
+            rt.lastProgressZ = p.z;
+            rt.waypointStartedAt = now;
           }
 
           const targetRot = Math.atan2(dirX, dirZ);

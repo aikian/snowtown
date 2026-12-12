@@ -1,19 +1,153 @@
 // SnowTown Cloudflare Workers + SQLite Durable Objects (WebSocket Hibernation API)
-// Designed for Cloudflare Workers Free Tier sustainability & production security:
-// - WebSocket Hibernation API (0 GB-s idle cost) + AutoResponse ping/pong (0 request cost)
-// - Origin verification, per-IP connection cap, per-socket rate limiting, strict schema/bounds validation
-// - SQLite persistence for invites & room builds so igloos/snowmen survive DO hibernation
+// Hardened production architecture:
+// - 40-player hard cap per room, 30-player soft auto-fill starting from Room 1 (OPEN -> OPEN-2 .. OPEN-12)
+// - Invite-link players always join their friend's room up to the 40-player hard cap (even when 30..39 online)
+// - Real-time SQLite-persisted global stats (cumulative visits & cumulative play time)
+// - Strict security controls: allowlisted DO rooms, strict schema/hex validation, salted IP hashing (no raw IP PII),
+//   Origin enforcement, per-IP socket limit, per-socket rate limit, CSP/HSTS/X-Frame-Options security headers
 
 import { DurableObject } from 'cloudflare:workers';
+import { EmailMessage } from 'cloudflare:email';
 
 export interface Env {
   SNOW_ROOM: DurableObjectNamespace<SnowRoomDO>;
   ASSETS?: Fetcher;
+  MAIL?: { send(message: EmailMessage): Promise<void> };
+}
+
+const MAIL_FROM = 'snowtown@uxostd.com';
+const MAIL_TO = 'uxostd@gmail.com';
+
+const BIRTHDAY_TEMPLATES: Record<string, (name: string) => string> = {
+  bday_cake: (n) => `${n} 생일 축하해! 🎂`,
+  bday_born: (n) => `${n} 태어나줘서 고마워 ❄️`,
+  bday_happy: (n) => `${n} 오늘 제일 행복해라! ✨`,
+  bday_hbd: (n) => `${n} 해피 버스데이! ☃️`,
+  bday_flower: (n) => `${n} 올겨울 꽃길만 걸어 🎁`,
+  bday_best: (n) => `${n} 세상에서 제일 축하해! 🎉`,
+};
+const VALID_BDAY_PRESETS = new Set(['cake', 'snowman', 'fireworks', 'gift']);
+const DATA_URL_IMG_RE = /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/;
+
+export interface BirthdayEntry {
+  id: string;
+  recipient: string;
+  sender: string;
+  message: string;
+  bgPreset: string;
+  drawingDataUrl?: string;
+  isCustom?: boolean;
+  createdAt: number;
+}
+
+function escapeHtml(str: string): string {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function encodeBase64Utf8(str: string): string {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin);
+}
+
+function cleanDrawingDataUrl(v: unknown): string {
+  if (typeof v !== 'string') return '';
+  const s = v.trim();
+  if (!s || s.length > 58000) return '';
+  if (!DATA_URL_IMG_RE.test(s)) return '';
+  return s;
+}
+
+function buildModerationMime(opts: {
+  id: string;
+  recipient: string;
+  sender: string;
+  message: string;
+  bgPreset: string;
+  hasDrawing: boolean;
+  approveUrl: string;
+  rejectUrl: string;
+  previewUrl: string;
+}): string {
+  const subjectText = `[스노우타운 전광판 승인요청] ${opts.recipient} - ${opts.message.slice(0, 24)}`;
+  const subjectEncoded = `=?UTF-8?B?${encodeBase64Utf8(subjectText)}?=`;
+  const msgId = `<bday-${opts.id}-${Date.now()}@uxostd.com>`;
+  const html = `<!doctype html>
+<html lang="ko"><body style="margin:0;padding:24px;background:#0e1d36;font-family:-apple-system,BlinkMacSystemFont,'Noto Sans KR',sans-serif;color:#111827;">
+  <div style="max-width:540px;margin:0 auto;background:#ffffff;border-radius:18px;overflow:hidden;box-shadow:0 12px 32px rgba(0,0,0,0.22);">
+    <div style="background:linear-gradient(135deg,#13335f,#2563a8);padding:22px 24px;color:#ffffff;">
+      <div style="font-size:12px;letter-spacing:1.2px;font-weight:700;color:#7ce8ff;">SNOWTOWN BILLBOARD REVIEW</div>
+      <h2 style="margin:6px 0 0;font-size:21px;">🎂 커스텀 전광판 메시지 승인 요청</h2>
+    </div>
+    <div style="padding:22px 24px;">
+      <p style="margin:0 0 14px;font-size:14px;color:#475569;">스노우타운 생일·축하 전광판에 새 커스텀 문구가 접수되었습니다. 아래 내용을 확인 후 버튼 하나로 바로 승인 또는 반려할 수 있습니다.</p>
+      <div style="background:#f1f7fd;border:1px solid #d5e6f7;border-radius:12px;padding:16px;margin-bottom:18px;">
+        <div style="font-size:12px;color:#64748b;margin-bottom:4px;">받는 사람</div>
+        <div style="font-size:16px;font-weight:700;color:#0f172a;margin-bottom:10px;">${escapeHtml(opts.recipient)}</div>
+        <div style="font-size:12px;color:#64748b;margin-bottom:4px;">커스텀 문구</div>
+        <div style="font-size:18px;font-weight:800;color:#1d4ed8;margin-bottom:10px;">${escapeHtml(opts.message)}</div>
+        <div style="font-size:12px;color:#64748b;">보낸 사람: <strong>${escapeHtml(opts.sender || '익명')}</strong> · 테마: <strong>${escapeHtml(opts.bgPreset)}</strong> · 직접 그린 그림: <strong>${opts.hasDrawing ? '포함됨 (아래 미리보기 확인)' : '없음'}</strong></div>
+      </div>
+      ${
+        opts.hasDrawing
+          ? `<div style="margin-bottom:16px;text-align:center;"><a href="${escapeHtml(opts.previewUrl)}" style="display:inline-block;padding:10px 18px;border-radius:10px;background:#eff6ff;color:#1d4ed8;text-decoration:none;font-weight:700;font-size:13px;border:1px solid #bfdbfe;">🎨 첨부된 그림 미리보기 확인</a></div>`
+          : ''
+      }
+      <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">
+        <tr>
+          <td width="48%" style="padding-right:6px;">
+            <a href="${escapeHtml(opts.approveUrl)}" style="display:block;text-align:center;background:#10b981;color:#ffffff;text-decoration:none;font-weight:800;font-size:15px;padding:14px 12px;border-radius:12px;">✅ 승인하고 전광판 게시</a>
+          </td>
+          <td width="48%" style="padding-left:6px;">
+            <a href="${escapeHtml(opts.rejectUrl)}" style="display:block;text-align:center;background:#ef4444;color:#ffffff;text-decoration:none;font-weight:800;font-size:15px;padding:14px 12px;border-radius:12px;">❌ 반려하기</a>
+          </td>
+        </tr>
+      </table>
+      <p style="margin:18px 0 0;font-size:12px;color:#94a3b8;text-align:center;">요청 ID: ${escapeHtml(opts.id)} · select.uxo.kr/snowtown</p>
+    </div>
+  </div>
+</body></html>`;
+  const htmlB64 = encodeBase64Utf8(html).replace(/.{1,76}/g, '$&\r\n');
+  return [
+    `From: =?UTF-8?B?${encodeBase64Utf8('스노우타운 전광판')}?= <${MAIL_FROM}>`,
+    `To: <${MAIL_TO}>`,
+    `Subject: ${subjectEncoded}`,
+    `Date: ${new Date().toUTCString()}`,
+    `Message-ID: ${msgId}`,
+    `MIME-Version: 1.0`,
+    `Content-Type: text/html; charset=UTF-8`,
+    `Content-Transfer-Encoding: base64`,
+    '',
+    htmlB64,
+  ].join('\r\n');
 }
 
 const BASE_PATH = '/snowtown';
 const OPEN_ROOM_CODE = 'OPEN';
-const MAX_OPEN_PLAYERS = 100;
+const MAX_OPEN_CHANNELS = 12;
+const OPEN_CHANNELS = Array.from({ length: MAX_OPEN_CHANNELS }, (_, i) =>
+  i === 0 ? OPEN_ROOM_CODE : `OPEN-${i + 1}`
+);
+const SOFT_OPEN_PLAYERS = 30;
+const MAX_OPEN_PLAYERS = 40;
+
 const MAX_SOCKETS_PER_IP = 6;
 const MAX_MSG_BYTES = 4096;
 const MAX_MSGS_PER_SEC = 28;
@@ -24,17 +158,35 @@ const MAX_SNOWBALLS = 60;
 const MAX_SNOW_BLOCKS = 80;
 const MAX_DRAW_DOTS = 1800;
 
-const ALLOWED_ORIGINS = [
-  'https://select.uxo.kr',
-  'http://select.uxo.kr',
-];
+const VALID_SHAPES = new Set(['straight', 'curved', 'slope', 'arch', 'window', 'dome']);
+const VALID_PROPS = new Set(['carrot', 'branches', 'bucket', 'beanie', 'scarf']);
+const VALID_HATS = new Set(['beanie', 'bunny', 'bear', 'cat']);
+const VALID_EMOTES = new Set(['wave', 'cheer', 'snowangel', 'sit', 'laugh', 'clap']);
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
 
-function isAllowedOrigin(origin: string | null): boolean {
-  if (!origin) return true; // Direct non-browser / same-origin upgrade without Origin header
-  if (ALLOWED_ORIGINS.includes(origin)) return true;
+const ALLOWED_ORIGINS = new Set(['https://select.uxo.kr']);
+
+function isAllowedOrigin(origin: string | null, url: URL): boolean {
+  if (!origin) {
+    // Allow missing Origin only on local dev loopback
+    return url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+  }
+  if (ALLOWED_ORIGINS.has(origin)) return true;
   if (/^https:\/\/[a-z0-9-]+\.workers\.dev$/i.test(origin)) return true;
   if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
   return false;
+}
+
+function getRoomLabel(code: string, networkMode: 'server' | 'local'): string {
+  if (networkMode === 'local' || code.startsWith('NET-')) return '같은 네트워크 방';
+  if (code === OPEN_ROOM_CODE) return '1번 방';
+  const m = /^OPEN-(\d+)$/.exec(code);
+  if (m) return `${m[1]}번 방`;
+  return '1번 방';
+}
+
+function isValidOpenChannel(code: string): boolean {
+  return OPEN_CHANNELS.includes(code);
 }
 
 function clampNum(v: unknown, min: number, max: number, fallback = 0): number {
@@ -55,21 +207,55 @@ function cleanText(v: unknown, maxLen: number, fallback = ''): string {
   return s || fallback;
 }
 
+function cleanHexColor(v: unknown, fallback: string): string {
+  const s = String(v ?? '').trim();
+  return HEX_COLOR_RE.test(s) ? s : fallback;
+}
+
+function cleanCarrying(raw: unknown): any {
+  if (!raw || typeof raw !== 'object') return null;
+  const c = raw as Record<string, unknown>;
+  if (c.kind === 'small_snowball') {
+    return { kind: 'small_snowball' };
+  }
+  if (c.kind === 'prop') {
+    const propType = VALID_PROPS.has(String(c.propType)) ? String(c.propType) : 'carrot';
+    return {
+      kind: 'prop',
+      propType,
+      id: cleanText(c.id, 32, `prop_${randomHex(3)}`),
+    };
+  }
+  if (c.kind === 'snowblock') {
+    const shape = VALID_SHAPES.has(String(c.shape)) ? String(c.shape) : 'curved';
+    const count = Math.round(clampNum(c.count, 1, 12, 1));
+    return {
+      kind: 'snowblock',
+      shape,
+      count,
+      id: cleanText(c.id, 32, `blk_${randomHex(3)}`),
+    };
+  }
+  return null;
+}
+
 function randomHex(bytesLen: number): string {
   const bytes = new Uint8Array(bytesLen);
   crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
 }
 
-async function hashIpToNetCode(ip: string): Promise<string> {
-  const data = new TextEncoder().encode(`snowtown-net:${ip || 'local'}`);
+async function hashIp(ip: string): Promise<string> {
+  const data = new TextEncoder().encode(`snowtown-net-v2:${ip || 'local'}`);
   const buf = await crypto.subtle.digest('SHA-256', data);
-  const hex = Array.from(new Uint8Array(buf).slice(0, 2), (b) =>
-    b.toString(16).padStart(2, '0')
-  )
+  return Array.from(new Uint8Array(buf).slice(0, 8), (b) => b.toString(16).padStart(2, '0'))
     .join('')
     .toUpperCase();
-  return `NET-${hex}`;
+}
+
+async function hashIpToNetCode(ip: string): Promise<string> {
+  const h = await hashIp(ip);
+  return `NET-${h.slice(0, 4)}`;
 }
 
 function defaultProps() {
@@ -90,7 +276,7 @@ function defaultProps() {
   ];
 }
 
-function makeDefaultRoomState(code: string, networkMode: 'server' | 'local', ownerIp: string) {
+function makeDefaultRoomState(code: string, networkMode: 'server' | 'local', ownerHash: string) {
   const now = Date.now();
   const guide = {
     id: `guide-${code}`,
@@ -98,7 +284,7 @@ function makeDefaultRoomState(code: string, networkMode: 'server' | 'local', own
     z: -8.5,
     radius: 2.8,
     size: 'party',
-    label: networkMode === 'local' ? '네트워크 협동 이글루' : '스노우타운 오픈 광장 이글루',
+    label: networkMode === 'local' ? '네트워크 협동 이글루' : `스노우타운 ${getRoomLabel(code, networkMode)} 이글루`,
   };
   const starterPlaced = [0, 1, 2, 3, 4].map((i) => {
     const angle = Math.PI * 0.55 + i * 0.39;
@@ -116,15 +302,15 @@ function makeDefaultRoomState(code: string, networkMode: 'server' | 'local', own
   });
   return {
     roomCode: code,
-    hostName: networkMode === 'local' ? '우리 와이파이 마을' : '스노우타운',
+    hostName: networkMode === 'local' ? '우리 와이파이 마을' : `스노우타운 ${getRoomLabel(code, networkMode)}`,
     networkMode,
-    ownerIp,
+    ownerHash,
     timeOfDay: 'morning',
     snowballs: [
       {
         id: 'sb-init-1',
         x: -3.4,
-        z: 9.2,
+        z: 14.2,
         vx: 0,
         vz: 0,
         radius: 0.58,
@@ -137,7 +323,7 @@ function makeDefaultRoomState(code: string, networkMode: 'server' | 'local', own
       {
         id: 'sb-init-2',
         x: 3.4,
-        z: 9.5,
+        z: 14.5,
         vx: 0,
         vz: 0,
         radius: 0.38,
@@ -163,9 +349,11 @@ function makeDefaultRoomState(code: string, networkMode: 'server' | 'local', own
 
 interface SocketMeta {
   id: string;
-  ip: string;
+  ipHash: string;
   joined: boolean;
   queued: boolean;
+  joinedAt?: number;
+  lastStatsAt?: number;
   queuedName?: string;
   queuedAppearance?: any;
   player?: any;
@@ -176,11 +364,19 @@ interface RateBucket {
   windowStart: number;
 }
 
+export interface GlobalStats {
+  totalVisits: number;
+  totalPlaySeconds: number;
+  updatedAt: number;
+}
+
 export class SnowRoomDO extends DurableObject<Env> {
   private room: ReturnType<typeof makeDefaultRoomState> | null = null;
   private rateMap = new Map<string, RateBucket>();
   private dirtyState = false;
   private lastPersistAt = 0;
+  private lastDrawClearAt = 0;
+  private cachedGlobalStats: GlobalStats | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -200,11 +396,24 @@ export class SnowRoomDO extends DurableObject<Env> {
           owner_ip TEXT NOT NULL,
           created_at INTEGER NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS birthday_messages (
+          id TEXT PRIMARY KEY,
+          recipient TEXT NOT NULL,
+          sender TEXT NOT NULL,
+          message TEXT NOT NULL,
+          bg_preset TEXT NOT NULL,
+          drawing_data TEXT NOT NULL DEFAULT '',
+          is_custom INTEGER NOT NULL DEFAULT 0,
+          status TEXT NOT NULL,
+          review_token TEXT NOT NULL DEFAULT '',
+          ip_hash TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
       `);
     });
   }
 
-  private ensureRoom(code: string, networkMode: 'server' | 'local', ownerIp: string) {
+  private ensureRoom(code: string, networkMode: 'server' | 'local', ownerHash: string) {
     if (this.room) return this.room;
     const row = this.ctx.storage.sql
       .exec<{ v: string }>('SELECT v FROM kv_state WHERE k = ?', 'room_world')
@@ -213,6 +422,7 @@ export class SnowRoomDO extends DurableObject<Env> {
       try {
         const parsed = JSON.parse(row.v);
         if (parsed && parsed.roomCode) {
+          if (!parsed.ownerHash) parsed.ownerHash = ownerHash || 'server';
           this.room = parsed;
           return this.room!;
         }
@@ -220,7 +430,7 @@ export class SnowRoomDO extends DurableObject<Env> {
         // Fallback to fresh world
       }
     }
-    this.room = makeDefaultRoomState(code, networkMode, ownerIp);
+    this.room = makeDefaultRoomState(code, networkMode, ownerHash);
     this.persistRoom(true);
     return this.room;
   }
@@ -245,8 +455,111 @@ export class SnowRoomDO extends DurableObject<Env> {
     }
   }
 
+  // ---- Persistent Global Visitor & Playtime Stats (stored on central OPEN DO) ----
+  private loadGlobalStats(): GlobalStats {
+    if (this.cachedGlobalStats) return this.cachedGlobalStats;
+    const row = this.ctx.storage.sql
+      .exec<{ v: string }>('SELECT v FROM kv_state WHERE k = ?', 'global_stats')
+      .toArray()[0];
+    if (row?.v) {
+      try {
+        const parsed = JSON.parse(row.v);
+        this.cachedGlobalStats = {
+          totalVisits: Math.max(0, Math.floor(Number(parsed.totalVisits) || 0)),
+          totalPlaySeconds: Math.max(0, Math.floor(Number(parsed.totalPlaySeconds) || 0)),
+          updatedAt: Number(parsed.updatedAt) || Date.now(),
+        };
+        return this.cachedGlobalStats;
+      } catch {
+        // Fallback
+      }
+    }
+    this.cachedGlobalStats = {
+      totalVisits: 0,
+      totalPlaySeconds: 0,
+      updatedAt: Date.now(),
+    };
+    return this.cachedGlobalStats;
+  }
+
+  private saveGlobalStats(stats: GlobalStats) {
+    this.cachedGlobalStats = stats;
+    try {
+      this.ctx.storage.sql.exec(
+        'INSERT OR REPLACE INTO kv_state (k, v) VALUES (?, ?)',
+        'global_stats',
+        JSON.stringify(stats)
+      );
+    } catch {
+      // Ignore transient write error
+    }
+  }
+
+  // RPC on central OPEN DO: increment visit &/or accumulated playtime seconds
+  async recordGlobalStats(addVisits: number, addPlaySeconds: number): Promise<GlobalStats> {
+    const s = this.loadGlobalStats();
+    const v = Math.max(0, Math.min(10, Math.floor(addVisits)));
+    const sec = Math.max(0, Math.min(86400, Math.floor(addPlaySeconds)));
+    if (v > 0 || sec > 0) {
+      s.totalVisits += v;
+      s.totalPlaySeconds += sec;
+      s.updatedAt = Date.now();
+      this.saveGlobalStats(s);
+    }
+    return this.computeLiveGlobalStats();
+  }
+
+  // Compute persisted stats + un-flushed live seconds from currently active sockets in this DO
+  private computeLiveGlobalStats(): GlobalStats {
+    const s = this.loadGlobalStats();
+    const now = Date.now();
+    let liveExtraSec = 0;
+    for (const { meta } of this.getActiveSockets()) {
+      if (meta.joined && meta.lastStatsAt) {
+        const delta = Math.floor((now - meta.lastStatsAt) / 1000);
+        if (delta > 0 && delta < 3600) liveExtraSec += delta;
+      }
+    }
+    return {
+      totalVisits: s.totalVisits,
+      totalPlaySeconds: s.totalPlaySeconds + liveExtraSec,
+      updatedAt: now,
+    };
+  }
+
+  async getGlobalStats(): Promise<GlobalStats> {
+    return this.computeLiveGlobalStats();
+  }
+
+  private async flushPlaytimeDelta(roomCode: string, addVisits = 0): Promise<GlobalStats> {
+    const now = Date.now();
+    let deltaSec = 0;
+    for (const { ws, meta } of this.getActiveSockets()) {
+      if (meta.joined && meta.lastStatsAt) {
+        const d = Math.floor((now - meta.lastStatsAt) / 1000);
+        if (d > 0) {
+          deltaSec += Math.min(d, 3600);
+          meta.lastStatsAt = now;
+          this.setMeta(ws, meta);
+        }
+      }
+    }
+    if (roomCode === OPEN_ROOM_CODE) {
+      return this.recordGlobalStats(addVisits, deltaSec);
+    }
+    const openStub = this.env.SNOW_ROOM.getByName(OPEN_ROOM_CODE);
+    return openStub.recordGlobalStats(addVisits, deltaSec);
+  }
+
   private getMeta(ws: WebSocket): SocketMeta {
-    return (ws.deserializeAttachment() as SocketMeta) || { id: '', ip: 'local', joined: false, queued: false };
+    return (
+      (ws.deserializeAttachment() as SocketMeta) || {
+        id: '',
+        ipHash: 'local',
+        joined: false,
+        queued: false,
+      }
+    );
   }
 
   private setMeta(ws: WebSocket, meta: SocketMeta) {
@@ -340,15 +653,21 @@ export class SnowRoomDO extends DurableObject<Env> {
     }
   }
 
-  // RPC: Register invite token on the central OPEN Durable Object (SQLite-backed!)
-  async registerInvite(token: string, roomCode: string, senderName: string, networkMode: 'server' | 'local', ownerIp: string) {
+  // RPC: Register invite token on the central OPEN Durable Object (stores hashed IP, never raw PII!)
+  async registerInvite(
+    token: string,
+    roomCode: string,
+    senderName: string,
+    networkMode: 'server' | 'local',
+    ownerHash: string
+  ) {
     this.ctx.storage.sql.exec(
       'INSERT OR REPLACE INTO invites (token, room_code, sender_name, network_mode, owner_ip, created_at) VALUES (?, ?, ?, ?, ?, ?)',
       token,
       roomCode,
-      senderName.slice(0, 14),
+      (senderName || '눈토끼').slice(0, 14),
       networkMode,
-      ownerIp,
+      ownerHash || 'server',
       Date.now()
     );
     // Keep SQLite invites table compact (latest 500)
@@ -375,7 +694,219 @@ export class SnowRoomDO extends DurableObject<Env> {
     const active = this.getActiveSockets();
     const online = active.filter((a) => a.meta.joined).length;
     const queueLength = active.filter((a) => a.meta.queued).length;
-    return { online, max: MAX_OPEN_PLAYERS, queueLength };
+    return { online, softMax: SOFT_OPEN_PLAYERS, max: MAX_OPEN_PLAYERS, queueLength };
+  }
+
+  // ---- Birthday / Celebration Billboard RPCs (stored in central OPEN DO SQLite) ----
+  async listApprovedBirthdays(): Promise<BirthdayEntry[]> {
+    const rows = this.ctx.storage.sql
+      .exec<{
+        id: string;
+        recipient: string;
+        sender: string;
+        message: string;
+        bg_preset: string;
+        drawing_data: string;
+        is_custom: number;
+        created_at: number;
+      }>(
+        "SELECT id, recipient, sender, message, bg_preset, drawing_data, is_custom, created_at FROM birthday_messages WHERE status = 'approved' ORDER BY created_at DESC LIMIT 24"
+      )
+      .toArray();
+    return rows.map((r) => ({
+      id: r.id,
+      recipient: r.recipient,
+      sender: r.sender,
+      message: r.message,
+      bgPreset: r.bg_preset,
+      drawingDataUrl: r.drawing_data || undefined,
+      isCustom: r.is_custom === 1,
+      createdAt: r.created_at,
+    }));
+  }
+
+  async submitBirthday(input: {
+    recipient: string;
+    sender: string;
+    templateId?: string;
+    customMessage?: string;
+    bgPreset: string;
+    drawingDataUrl: string;
+    isCustom: boolean;
+    ipHash: string;
+  }): Promise<
+    | { ok: false; error: string; status: number }
+    | { ok: true; item: BirthdayEntry; reviewToken: string; pending: boolean }
+  > {
+    const now = Date.now();
+    const hourAgo = now - 3600 * 1000;
+    const recentCount = this.ctx.storage.sql
+      .exec<{ cnt: number }>(
+        'SELECT COUNT(*) as cnt FROM birthday_messages WHERE ip_hash = ? AND created_at > ?',
+        input.ipHash,
+        hourAgo
+      )
+      .toArray()[0]?.cnt ?? 0;
+
+    const maxPerHour = input.isCustom ? 4 : 8;
+    if (recentCount >= maxPerHour) {
+      return { ok: false, error: '잠시 후 다시 신청해 주세요! (시간당 신청 횟수 제한)', status: 429 };
+    }
+
+    const recipient = cleanText(input.recipient, 14);
+    if (!recipient) {
+      return { ok: false, error: '축하할 분의 이름이나 별명을 입력해 주세요.', status: 400 };
+    }
+    const sender = cleanText(input.sender, 12, '익명의 친구');
+    const bgPreset = VALID_BDAY_PRESETS.has(input.bgPreset) ? input.bgPreset : 'cake';
+    const drawingData = cleanDrawingDataUrl(input.drawingDataUrl);
+
+    let message = '';
+    if (input.isCustom) {
+      message = cleanText(input.customMessage, 48);
+      if (message.length < 2) {
+        return { ok: false, error: '커스텀 메시지를 2자 이상 입력해 주세요.', status: 400 };
+      }
+    } else {
+      const tpl = BIRTHDAY_TEMPLATES[input.templateId || 'bday_cake'] || BIRTHDAY_TEMPLATES.bday_cake;
+      message = tpl(recipient);
+    }
+
+    const id = `bd_${randomHex(4)}`;
+    const reviewToken = input.isCustom ? randomHex(16) : '';
+    const status = input.isCustom ? 'pending' : 'approved';
+
+    this.ctx.storage.sql.exec(
+      'INSERT INTO birthday_messages (id, recipient, sender, message, bg_preset, drawing_data, is_custom, status, review_token, ip_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      id,
+      recipient,
+      sender,
+      message,
+      bgPreset,
+      drawingData,
+      input.isCustom ? 1 : 0,
+      status,
+      reviewToken,
+      input.ipHash,
+      now
+    );
+
+    // Keep table compact (latest 160 rows)
+    this.ctx.storage.sql.exec(
+      'DELETE FROM birthday_messages WHERE id NOT IN (SELECT id FROM birthday_messages ORDER BY created_at DESC LIMIT 160)'
+    );
+
+    const item: BirthdayEntry = {
+      id,
+      recipient,
+      sender,
+      message,
+      bgPreset,
+      drawingDataUrl: drawingData || undefined,
+      isCustom: input.isCustom,
+      createdAt: now,
+    };
+
+    if (!input.isCustom) {
+      const list = await this.listApprovedBirthdays();
+      this.broadcast('birthdays:synced', list);
+    }
+
+    return { ok: true, item, reviewToken, pending: input.isCustom };
+  }
+
+  async moderateBirthday(
+    id: string,
+    token: string,
+    action: 'approve' | 'reject'
+  ): Promise<{ ok: boolean; statusText: string; item?: BirthdayEntry }> {
+    const cleanId = cleanText(id, 32);
+    const cleanTok = cleanText(token, 64);
+    if (!cleanId || !cleanTok) return { ok: false, statusText: '잘못된 요청입니다.' };
+    const row = this.ctx.storage.sql
+      .exec<{
+        id: string;
+        recipient: string;
+        sender: string;
+        message: string;
+        bg_preset: string;
+        drawing_data: string;
+        status: string;
+        review_token: string;
+        created_at: number;
+      }>('SELECT * FROM birthday_messages WHERE id = ?', cleanId)
+      .toArray()[0];
+
+    if (!row || !row.review_token || !constantTimeEqual(row.review_token, cleanTok)) {
+      return { ok: false, statusText: '유효하지 않거나 만료된 승인 링크입니다.' };
+    }
+
+    const nextStatus = action === 'approve' ? 'approved' : 'rejected';
+    this.ctx.storage.sql.exec(
+      'UPDATE birthday_messages SET status = ? WHERE id = ?',
+      nextStatus,
+      cleanId
+    );
+
+    const list = await this.listApprovedBirthdays();
+    this.broadcast('birthdays:synced', list);
+
+    return {
+      ok: true,
+      statusText:
+        action === 'approve'
+          ? '승인 완료! 지금 바로 스노우타운 생일 전광판에 게시되었습니다.'
+          : '반려 처리 완료! 해당 메시지는 전광판에 게시되지 않습니다.',
+      item: {
+        id: row.id,
+        recipient: row.recipient,
+        sender: row.sender,
+        message: row.message,
+        bgPreset: row.bg_preset,
+        drawingDataUrl: row.drawing_data || undefined,
+        isCustom: true,
+        createdAt: row.created_at,
+      },
+    };
+  }
+
+  async getBirthdayPreview(
+    id: string,
+    token: string
+  ): Promise<{ ok: boolean; item?: BirthdayEntry; status?: string }> {
+    const cleanId = cleanText(id, 32);
+    const cleanTok = cleanText(token, 64);
+    if (!cleanId || !cleanTok) return { ok: false };
+    const row = this.ctx.storage.sql
+      .exec<{
+        id: string;
+        recipient: string;
+        sender: string;
+        message: string;
+        bg_preset: string;
+        drawing_data: string;
+        status: string;
+        review_token: string;
+        created_at: number;
+      }>('SELECT * FROM birthday_messages WHERE id = ?', cleanId)
+      .toArray()[0];
+    if (!row || !row.review_token || !constantTimeEqual(row.review_token, cleanTok)) {
+      return { ok: false };
+    }
+    return {
+      ok: true,
+      status: row.status,
+      item: {
+        id: row.id,
+        recipient: row.recipient,
+        sender: row.sender,
+        message: row.message,
+        bgPreset: row.bg_preset,
+        drawingDataUrl: row.drawing_data || undefined,
+        isCustom: true,
+        createdAt: row.created_at,
+      },
+    };
   }
 
   private async admitSocket(
@@ -384,6 +915,7 @@ export class SnowRoomDO extends DurableObject<Env> {
     room: ReturnType<typeof makeDefaultRoomState>,
     opts: { name: string; appearance: any; isReconnect: boolean; resumeState: any }
   ) {
+    const now = Date.now();
     const spawnAngle = Math.random() * Math.PI * 2;
     const rs = opts.resumeState;
     const hasResume = opts.isReconnect && rs && typeof rs.x === 'number' && typeof rs.z === 'number';
@@ -391,21 +923,19 @@ export class SnowRoomDO extends DurableObject<Env> {
     const player = {
       id: meta.id,
       name: cleanText(opts.name, 14, '눈토끼'),
-      x: hasResume ? round2(clampNum(rs.x, -WORLD_BOUND, WORLD_BOUND)) : round2(Math.cos(spawnAngle) * 6.4),
+      x: hasResume ? round2(clampNum(rs.x, -WORLD_BOUND, WORLD_BOUND)) : round2(Math.cos(spawnAngle) * 7.6),
       y: hasResume ? round2(clampNum(rs.y, 0, 24)) : 0,
-      z: hasResume ? round2(clampNum(rs.z, -WORLD_BOUND, WORLD_BOUND)) : round2(Math.sin(spawnAngle) * 6.4),
+      z: hasResume ? round2(clampNum(rs.z, -WORLD_BOUND, WORLD_BOUND)) : round2(Math.sin(spawnAngle) * 7.6),
       rotY: hasResume ? round2(clampNum(rs.rotY, -100, 100, Math.PI)) : Math.PI,
       speed: 0,
       appearance: {
-        hatStyle: ['beanie', 'bunny', 'bear', 'cat'].includes(opts.appearance?.hatStyle)
-          ? opts.appearance.hatStyle
-          : 'bunny',
-        hatColor: cleanText(opts.appearance?.hatColor, 16, '#e76f6f'),
-        scarfColor: cleanText(opts.appearance?.scarfColor, 16, '#469ad4'),
-        coatColor: cleanText(opts.appearance?.coatColor, 16, '#fff5e4'),
-        skinColor: cleanText(opts.appearance?.skinColor, 16, '#ffe0c4'),
+        hatStyle: VALID_HATS.has(opts.appearance?.hatStyle) ? opts.appearance.hatStyle : 'bunny',
+        hatColor: cleanHexColor(opts.appearance?.hatColor, '#e76f6f'),
+        scarfColor: cleanHexColor(opts.appearance?.scarfColor, '#469ad4'),
+        coatColor: cleanHexColor(opts.appearance?.coatColor, '#fff5e4'),
+        skinColor: cleanHexColor(opts.appearance?.skinColor, '#ffe0c4'),
       },
-      carrying: hasResume && rs.carrying ? rs.carrying : null,
+      carrying: hasResume ? cleanCarrying(rs.carrying) : null,
       pushingSnowballId: null,
       emote: null,
       chat: null,
@@ -414,22 +944,35 @@ export class SnowRoomDO extends DurableObject<Env> {
 
     meta.joined = true;
     meta.queued = false;
+    meta.joinedAt = now;
+    meta.lastStatsAt = now;
     meta.player = player;
     this.setMeta(ws, meta);
 
-    // Register personalized invite ticket on central OPEN DO
+    // Record visit on central OPEN DO (only for fresh joins, not silent reconnects)
+    const liveStats = await this.flushPlaytimeDelta(room.roomCode, opts.isReconnect ? 0 : 1);
+
+    // Register personalized invite ticket on central OPEN DO (pointing directly to this player's exact room!)
     const prefix = room.networkMode === 'local' ? 'WIFI' : 'OPEN';
     const myInviteToken = `${prefix}-${randomHex(3)}`;
+    let birthdays: BirthdayEntry[] = [];
+    const ownerHash = room.ownerHash || meta.ipHash || 'server';
     if (room.roomCode === OPEN_ROOM_CODE) {
-      await this.registerInvite(myInviteToken, room.roomCode, player.name, room.networkMode, room.ownerIp);
+      await this.registerInvite(myInviteToken, room.roomCode, player.name, room.networkMode, ownerHash);
+      birthdays = await this.listApprovedBirthdays();
     } else {
       const openStub = this.env.SNOW_ROOM.getByName(OPEN_ROOM_CODE);
-      await openStub.registerInvite(myInviteToken, room.roomCode, player.name, room.networkMode, room.ownerIp);
+      const [, list] = await Promise.all([
+        openStub.registerInvite(myInviteToken, room.roomCode, player.name, room.networkMode, ownerHash),
+        openStub.listApprovedBirthdays(),
+      ]);
+      birthdays = list;
     }
 
     const playersMap = this.getPlayersMap();
     this.sendEvent(ws, 'room:snapshot', {
       roomCode: room.roomCode,
+      roomLabel: getRoomLabel(room.roomCode, room.networkMode),
       inviteToken: myInviteToken,
       hostName: room.hostName,
       networkMode: room.networkMode,
@@ -437,6 +980,8 @@ export class SnowRoomDO extends DurableObject<Env> {
       onlineServerPlayers: Object.keys(playersMap).length,
       maxServerPlayers: MAX_OPEN_PLAYERS,
       timeOfDay: room.timeOfDay,
+      globalStats: liveStats,
+      birthdays,
       players: playersMap,
       snowballs: room.snowballs,
       snowmen: room.snowmen,
@@ -452,6 +997,7 @@ export class SnowRoomDO extends DurableObject<Env> {
     } else {
       this.broadcast('player:joined', player, meta.id);
     }
+    this.broadcast('stats:update', liveStats);
     this.broadcastCapacity();
     await this.ensureMeltingAlarm();
   }
@@ -480,14 +1026,15 @@ export class SnowRoomDO extends DurableObject<Env> {
     const roomCode = cleanText(url.searchParams.get('room') || OPEN_ROOM_CODE, 24, OPEN_ROOM_CODE).toUpperCase();
     const networkMode: 'server' | 'local' = url.searchParams.get('mode') === 'local' ? 'local' : 'server';
     const clientIp = request.headers.get('cf-connecting-ip') || 'local';
+    const ipHash = await hashIp(clientIp);
 
     // Security: prevent single-IP connection flood!
-    const sameIpCount = this.getActiveSockets().filter((a) => a.meta.ip === clientIp).length;
+    const sameIpCount = this.getActiveSockets().filter((a) => a.meta.ipHash === ipHash).length;
     if (sameIpCount >= MAX_SOCKETS_PER_IP) {
       return new Response('Too many connections from this IP', { status: 429 });
     }
 
-    this.ensureRoom(roomCode, networkMode, clientIp);
+    this.ensureRoom(roomCode, networkMode, ipHash);
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
@@ -496,12 +1043,11 @@ export class SnowRoomDO extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server);
     this.setMeta(server, {
       id: sid,
-      ip: clientIp,
+      ipHash,
       joined: false,
       queued: false,
     });
 
-    // Tell client its assigned socket ID immediately!
     this.sendEvent(server, 'welcome', { id: sid });
 
     return new Response(null, { status: 101, webSocket: client });
@@ -544,11 +1090,12 @@ export class SnowRoomDO extends DurableObject<Env> {
     const d = parsed?.d ?? {};
     if (!ev || typeof ev !== 'string') return;
 
-    const room = this.ensureRoom(OPEN_ROOM_CODE, 'server', meta.ip);
+    const room = this.ensureRoom(OPEN_ROOM_CODE, 'server', meta.ipHash);
 
     if (ev === 'room:join') {
       const isReconnect = Boolean(d.isReconnect);
       const cleanName = cleanText(d.name, 14, '눈토끼');
+      // Hard room capacity is strictly 40 players (30..39 reserved for invite-link friends & overflow!)
       if (!isReconnect && room.networkMode === 'server' && this.countJoined() >= MAX_OPEN_PLAYERS) {
         meta.queued = true;
         meta.queuedName = cleanName;
@@ -593,14 +1140,15 @@ export class SnowRoomDO extends DurableObject<Env> {
       }
 
       case 'player:carry': {
-        meta.player.carrying = d.carrying || null;
+        meta.player.carrying = cleanCarrying(d.carrying);
         this.setMeta(ws, meta);
         this.broadcast('player:updated', meta.player);
         break;
       }
 
       case 'player:emote': {
-        meta.player.emote = { type: cleanText(d.type, 16, 'wave'), until: now + 3600 };
+        const emoteType = VALID_EMOTES.has(String(d.type)) ? String(d.type) : 'wave';
+        meta.player.emote = { type: emoteType, until: now + 3600 };
         if (typeof d.sitting === 'boolean') meta.player.sitting = d.sitting;
         this.setMeta(ws, meta);
         this.broadcast('player:updated', meta.player);
@@ -608,7 +1156,9 @@ export class SnowRoomDO extends DurableObject<Env> {
       }
 
       case 'player:chat': {
-        meta.player.chat = { text: cleanText(d.text, 48), until: now + 5000 };
+        const txt = cleanText(d.text, 48);
+        if (!txt) return;
+        meta.player.chat = { text: txt, until: now + 5000 };
         this.setMeta(ws, meta);
         this.broadcast('player:updated', meta.player);
         break;
@@ -616,7 +1166,7 @@ export class SnowRoomDO extends DurableObject<Env> {
 
       case 'webrtc:signal': {
         const toId = cleanText(d.to, 32);
-        if (!toId) return;
+        if (!toId || !d.data || typeof d.data !== 'object') return;
         const target = this.getActiveSockets().find((a) => a.meta.id === toId);
         if (target) {
           this.sendEvent(target.ws, 'webrtc:signal', { from: meta.id, data: d.data });
@@ -633,7 +1183,7 @@ export class SnowRoomDO extends DurableObject<Env> {
           z: round2(clampNum(d.z, -WORLD_BOUND, WORLD_BOUND)),
           vx: 0,
           vz: 0,
-          radius: round2(clampNum(d.radius, 0.16, 2.5, 0.3)),
+          radius: round2(clampNum(d.radius, 0.16, 3.8, 0.3)),
           rotX: round2(clampNum(d.rotX, -1000, 1000)),
           rotZ: round2(clampNum(d.rotZ, -1000, 1000)),
           pushers: [],
@@ -646,6 +1196,7 @@ export class SnowRoomDO extends DurableObject<Env> {
         }
         room.snowballs.push(ball);
         this.broadcast('snowball:upserted', ball, meta.id);
+        this.persistRoom();
         break;
       }
 
@@ -656,15 +1207,15 @@ export class SnowRoomDO extends DurableObject<Env> {
         const cur = room.snowballs[idx];
         const players = this.getPlayersMap();
         const pushers = Array.from(
-          new Set([...(cur.pushers || []), ...(Array.isArray(d.pushers) ? d.pushers : [])])
-        ).filter((pid) => players[pid]?.pushingSnowballId === id);
+          new Set([...(cur.pushers || []), ...(Array.isArray(d.pushers) ? d.pushers.slice(0, 8) : [])])
+        ).filter((pid) => typeof pid === 'string' && players[pid]?.pushingSnowballId === id);
         room.snowballs[idx] = {
           ...cur,
           x: round2(clampNum(d.x, -WORLD_BOUND, WORLD_BOUND, cur.x)),
           z: round2(clampNum(d.z, -WORLD_BOUND, WORLD_BOUND, cur.z)),
           vx: 0,
           vz: 0,
-          radius: round2(clampNum(d.radius, 0.16, 2.5, cur.radius)),
+          radius: round2(clampNum(d.radius, 0.16, 3.8, cur.radius)),
           rotX: round2(clampNum(d.rotX, -1000, 1000, cur.rotX)),
           rotZ: round2(clampNum(d.rotZ, -1000, 1000, cur.rotZ)),
           pushers,
@@ -672,6 +1223,7 @@ export class SnowRoomDO extends DurableObject<Env> {
           updatedAt: now,
         };
         this.broadcast('snowball:upserted', room.snowballs[idx], meta.id);
+        this.persistRoom();
         break;
       }
 
@@ -679,6 +1231,7 @@ export class SnowRoomDO extends DurableObject<Env> {
         const id = cleanText(d.id, 32);
         room.snowballs = room.snowballs.filter((b) => b.id !== id);
         this.broadcast('snowball:removed', { id });
+        this.persistRoom();
         break;
       }
 
@@ -687,7 +1240,15 @@ export class SnowRoomDO extends DurableObject<Env> {
         room.snowballs = room.snowballs.filter((b) => b.id !== ballId);
         this.broadcast('snowball:removed', { id: ballId });
         if (Array.isArray(d.blocks) && d.blocks.length > 0) {
-          room.snowBlocks.push(...d.blocks.slice(0, 6));
+          const cleanBlocks = d.blocks.slice(0, 6).map((blk: any) => ({
+            id: cleanText(blk?.id, 32, `blk_${randomHex(3)}`),
+            shape: VALID_SHAPES.has(String(blk?.shape)) ? String(blk.shape) : 'curved',
+            x: round2(clampNum(blk?.x, -WORLD_BOUND, WORLD_BOUND)),
+            z: round2(clampNum(blk?.z, -WORLD_BOUND, WORLD_BOUND)),
+            rotY: round2(clampNum(blk?.rotY, -100, 100)),
+            createdAt: now,
+          }));
+          room.snowBlocks.push(...cleanBlocks);
           if (room.snowBlocks.length > MAX_SNOW_BLOCKS) {
             room.snowBlocks = room.snowBlocks.slice(-MAX_SNOW_BLOCKS);
           }
@@ -735,18 +1296,34 @@ export class SnowRoomDO extends DurableObject<Env> {
       }
 
       case 'snowman:create': {
-        const removeIds: string[] = Array.isArray(d.removeBallIds) ? d.removeBallIds.slice(0, 4) : [];
+        const removeIds: string[] = Array.isArray(d.removeBallIds)
+          ? d.removeBallIds.slice(0, 4).map((x: unknown) => cleanText(x, 32))
+          : [];
         for (const bid of removeIds) {
+          if (!bid) continue;
           room.snowballs = room.snowballs.filter((b) => b.id !== bid);
           this.broadcast('snowball:removed', { id: bid });
         }
         const sm = d.snowman;
-        if (!sm?.id) return;
+        if (!sm?.id || !Array.isArray(sm.tiers) || sm.tiers.length === 0) return;
+        const cleanTiers = sm.tiers.slice(0, 3).map((t: any) => ({
+          radius: round2(clampNum(t?.radius, 0.2, 3.8, 0.6)),
+        }));
+        const cleanProps = Array.isArray(sm.props)
+          ? sm.props.filter((p: unknown) => VALID_PROPS.has(String(p))).slice(0, 6)
+          : [];
         const cleanSm = {
-          ...sm,
           id: cleanText(sm.id, 32),
           x: round2(clampNum(sm.x, -WORLD_BOUND, WORLD_BOUND)),
           z: round2(clampNum(sm.z, -WORLD_BOUND, WORLD_BOUND)),
+          rotY: round2(clampNum(sm.rotY, -100, 100)),
+          tiers: cleanTiers,
+          props: cleanProps,
+          scarfColor: cleanHexColor(sm.scarfColor, '#e85d46'),
+          hatColor: cleanHexColor(sm.hatColor, '#58a4e3'),
+          rating: [1, 2, 3].includes(Number(sm.rating)) ? Number(sm.rating) : 2,
+          ratingLabel: cleanText(sm.ratingLabel, 24, '★★ 듬직함'),
+          dialogue: cleanText(sm.dialogue, 60, '안녕! 반가워~'),
           creatorName: meta.player.name,
           meltScale: 1.0,
           createdAt: now,
@@ -762,9 +1339,22 @@ export class SnowRoomDO extends DurableObject<Env> {
       }
 
       case 'snowman:decorate': {
-        if (!d?.id) return;
-        room.snowmen = room.snowmen.map((s) => (s.id === d.id ? { ...s, props: d.props, scarfColor: d.scarfColor, hatColor: d.hatColor } : s));
-        const updated = room.snowmen.find((s) => s.id === d.id);
+        const smId = cleanText(d?.id, 32);
+        if (!smId) return;
+        const cleanProps = Array.isArray(d.props)
+          ? d.props.filter((p: unknown) => VALID_PROPS.has(String(p))).slice(0, 6)
+          : undefined;
+        room.snowmen = room.snowmen.map((s) =>
+          s.id === smId
+            ? {
+                ...s,
+                props: cleanProps ?? s.props,
+                scarfColor: d.scarfColor ? cleanHexColor(d.scarfColor, s.scarfColor || '#e85d46') : s.scarfColor,
+                hatColor: d.hatColor ? cleanHexColor(d.hatColor, s.hatColor || '#58a4e3') : s.hatColor,
+              }
+            : s
+        );
+        const updated = room.snowmen.find((s) => s.id === smId);
         if (updated) this.broadcast('snowman:updated', updated);
         this.persistRoom();
         break;
@@ -773,7 +1363,7 @@ export class SnowRoomDO extends DurableObject<Env> {
       case 'placedBlock:add': {
         const pb = {
           id: cleanText(d.id, 32, `pb_${randomHex(4)}`),
-          shape: ['straight', 'curved', 'slope', 'arch', 'window', 'dome'].includes(d.shape) ? d.shape : 'curved',
+          shape: VALID_SHAPES.has(String(d.shape)) ? String(d.shape) : 'curved',
           x: round2(clampNum(d.x, -WORLD_BOUND, WORLD_BOUND)),
           y: round2(clampNum(d.y, 0.2, 24)),
           z: round2(clampNum(d.z, -WORLD_BOUND, WORLD_BOUND)),
@@ -827,7 +1417,7 @@ export class SnowRoomDO extends DurableObject<Env> {
         if (!d?.id) return;
         room.snowBlocks.push({
           id: cleanText(d.id, 32),
-          shape: ['straight', 'curved', 'slope', 'arch', 'window', 'dome'].includes(d.shape) ? d.shape : 'curved',
+          shape: VALID_SHAPES.has(String(d.shape)) ? String(d.shape) : 'curved',
           x: round2(clampNum(d.x, -WORLD_BOUND, WORLD_BOUND)),
           z: round2(clampNum(d.z, -WORLD_BOUND, WORLD_BOUND)),
           rotY: round2(clampNum(d.rotY, -100, 100)),
@@ -840,26 +1430,40 @@ export class SnowRoomDO extends DurableObject<Env> {
 
       case 'prop:pickup': {
         const propId = cleanText(d.propId, 32);
+        // Atomic remove: only the first picker wins (prevents duplication exploit)
         const found = room.props.find((p) => p.id === propId);
-        room.props = room.props.filter((p) => p.id !== propId);
-        if (found) {
-          // Immediately replenish a fresh prop at the same spot after a tiny delay or keep world rich
-          room.props.push({ ...found, id: `prop_${randomHex(3)}` });
+        if (!found) {
+          this.sendEvent(ws, 'prop:denied', { propId });
+          return;
         }
+        room.props = room.props.filter((p) => p.id !== propId);
+        meta.player.carrying = { kind: 'prop', propType: found.propType, id: found.id };
+        this.setMeta(ws, meta);
         this.broadcast('props:synced', room.props);
+        this.persistRoom();
         break;
       }
 
       case 'prop:drop': {
         if (!d?.id) return;
+        // Strict 1-to-1 conservation: only drop if currently carrying a prop & clear carrying atomically!
+        if (meta.player.carrying?.kind !== 'prop') return;
+        const id = cleanText(d.id, 32);
+        if (!id || room.props.some((p) => p.id === id)) return;
+        const propType = VALID_PROPS.has(String(d.propType))
+          ? String(d.propType)
+          : meta.player.carrying.propType;
+        meta.player.carrying = null;
+        this.setMeta(ws, meta);
         room.props.push({
-          id: cleanText(d.id, 32),
-          propType: cleanText(d.propType, 16, 'carrot'),
+          id,
+          propType,
           x: round2(clampNum(d.x, -WORLD_BOUND, WORLD_BOUND)),
           z: round2(clampNum(d.z, -WORLD_BOUND, WORLD_BOUND)),
         });
         if (room.props.length > 26) room.props.shift();
         this.broadcast('props:synced', room.props);
+        this.persistRoom();
         break;
       }
 
@@ -869,7 +1473,7 @@ export class SnowRoomDO extends DurableObject<Env> {
           strokeId: d.strokeId ? cleanText(d.strokeId, 28) : undefined,
           x: round2(clampNum(d.x, -WORLD_BOUND, WORLD_BOUND)),
           z: round2(clampNum(d.z, -WORLD_BOUND, WORLD_BOUND)),
-          color: cleanText(d.color, 16, '#6cb8eb'),
+          color: cleanHexColor(d.color, '#6cb8eb'),
           r: round2(clampNum(d.r, 0.1, 0.7, 0.28)),
           createdAt: now,
         };
@@ -887,7 +1491,7 @@ export class SnowRoomDO extends DurableObject<Env> {
           strokeId: item?.strokeId ? cleanText(item.strokeId, 28) : undefined,
           x: round2(clampNum(item?.x, -WORLD_BOUND, WORLD_BOUND)),
           z: round2(clampNum(item?.z, -WORLD_BOUND, WORLD_BOUND)),
-          color: cleanText(item?.color, 16, '#6cb8eb'),
+          color: cleanHexColor(item?.color, '#6cb8eb'),
           r: round2(clampNum(item?.r, 0.1, 0.7, 0.28)),
           createdAt: now,
         }));
@@ -910,6 +1514,9 @@ export class SnowRoomDO extends DurableObject<Env> {
       }
 
       case 'snowdraw:clear': {
+        // Anti-grief cooldown (max 1 room-wide clear per 8s)
+        if (now - this.lastDrawClearAt < 8000) return;
+        this.lastDrawClearAt = now;
         room.drawDots = [];
         this.broadcast('snowdraw:clear', {});
         this.persistRoom(true);
@@ -929,8 +1536,33 @@ export class SnowRoomDO extends DurableObject<Env> {
     if (meta.id) {
       this.rateMap.delete(meta.id);
       if (meta.joined) {
+        const now = Date.now();
+        const deltaSec = meta.lastStatsAt ? Math.max(0, Math.min(3600, Math.floor((now - meta.lastStatsAt) / 1000))) : 0;
         meta.joined = false;
+        meta.lastStatsAt = now;
+        // Return a held prop back to the field if a player leaves holding one (1-to-1 conservation, never duplicates!)
+        if (meta.player?.carrying?.kind === 'prop' && this.room && this.room.props.length < 18) {
+          const carried = meta.player.carrying;
+          const returnId = `prop_${randomHex(3)}`;
+          this.room.props.push({
+            id: returnId,
+            propType: VALID_PROPS.has(carried.propType) ? carried.propType : 'carrot',
+            x: round2(clampNum(meta.player.x, -WORLD_BOUND, WORLD_BOUND, 0)),
+            z: round2(clampNum(meta.player.z, -WORLD_BOUND, WORLD_BOUND, 4)),
+          });
+          meta.player.carrying = null;
+          this.broadcast('props:synced', this.room.props);
+          this.dirtyState = true;
+        }
         this.setMeta(ws, meta);
+        if (deltaSec > 0) {
+          const code = this.room?.roomCode || OPEN_ROOM_CODE;
+          if (code === OPEN_ROOM_CODE) {
+            await this.recordGlobalStats(0, deltaSec);
+          } else {
+            await this.env.SNOW_ROOM.getByName(OPEN_ROOM_CODE).recordGlobalStats(0, deltaSec);
+          }
+        }
         this.broadcast('player:left', { id: meta.id }, meta.id);
         await this.tryPromoteQueue();
       } else if (meta.queued) {
@@ -946,14 +1578,14 @@ export class SnowRoomDO extends DurableObject<Env> {
     await this.webSocketClose(ws);
   }
 
-  // Gentle melting alarm — runs every 15s ONLY while players are online (0 cost when room is empty!)
+  // Gentle melting & playtime-sync alarm — runs every 15s ONLY while players are online (0 cost when empty!)
   async alarm() {
     if (!this.room) {
       this.ensureRoom(OPEN_ROOM_CODE, 'server', 'open');
     }
     if (!this.room || this.countJoined() === 0) {
       if (this.dirtyState) this.persistRoom(true);
-      return; // Stop scheduling alarms while empty so DO hibernates at 0 cost!
+      return;
     }
 
     const now = Date.now();
@@ -986,27 +1618,67 @@ export class SnowRoomDO extends DurableObject<Env> {
       }
     }
 
+    // Flush active playtime & push real-time cumulative stats update to live billboards!
+    const liveStats = await this.flushPlaytimeDelta(this.room.roomCode, 0);
+    this.broadcast('stats:update', liveStats);
+
     if (changed || this.dirtyState) {
       this.persistRoom(true);
     }
 
-    // Re-schedule next tick only while players remain connected
     if (this.countJoined() > 0) {
       await this.ctx.storage.setAlarm(Date.now() + 15000);
     }
   }
 }
 
-function addSecurityHeaders(resp: Response): Response {
+function addSecurityHeaders(resp: Response, isHtml = false): Response {
   const h = new Headers(resp.headers);
   h.set('X-Content-Type-Options', 'nosniff');
+  h.set('X-Frame-Options', 'SAMEORIGIN');
   h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  h.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  h.set('Cross-Origin-Opener-Policy', 'same-origin');
+  if (isHtml) {
+    h.set(
+      'Content-Security-Policy',
+      [
+        "default-src 'self'",
+        "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com data:",
+        "img-src 'self' data: blob:",
+        "connect-src 'self' wss://select.uxo.kr https://select.uxo.kr https://cloudflareinsights.com ws://localhost:* http://localhost:* ws://127.0.0.1:* http://127.0.0.1:*",
+        "worker-src 'self' blob:",
+        "frame-ancestors 'self'",
+        "base-uri 'self'",
+        "form-action 'self'",
+      ].join('; ')
+    );
+  }
   return new Response(resp.body, {
     status: resp.status,
     statusText: resp.statusText,
     headers: h,
   });
+}
+
+// Route regular open-server joiners starting from Room 1 (OPEN):
+// Fill Room 1 up to 30 (soft cap), then automatically overflow to Room 2..12 (< 30).
+// Slots 31..40 in each room stay reserved for invite-link friends (and fallback if all 12 rooms >= 30)!
+async function pickBestOpenChannel(env: Env): Promise<string> {
+  let fallbackUnderHardCap: string | null = null;
+  for (const ch of OPEN_CHANNELS) {
+    const stats = await env.SNOW_ROOM.getByName(ch).getStatusStats();
+    if (stats.online < SOFT_OPEN_PLAYERS) {
+      return ch;
+    }
+    if (!fallbackUnderHardCap && stats.online < MAX_OPEN_PLAYERS) {
+      fallbackUnderHardCap = ch;
+    }
+  }
+  return fallbackUnderHardCap || OPEN_ROOM_CODE;
 }
 
 export default {
@@ -1018,42 +1690,181 @@ export default {
       : pathname;
     const clientIp = request.headers.get('cf-connecting-ip') || 'local';
 
-    // 1. Health & Live Status API
+    // 1. Live Cumulative Stats API (for About page & verification)
+    if (stripped === '/api/stats') {
+      const openStub = env.SNOW_ROOM.getByName(OPEN_ROOM_CODE);
+      const globalStats = await openStub.getGlobalStats();
+      const resp = Response.json({ ok: true, ...globalStats });
+      const h = new Headers(resp.headers);
+      h.set('Cache-Control', 'no-store, max-age=0');
+      return addSecurityHeaders(new Response(resp.body, { status: 200, headers: h }));
+    }
+
+    // 1b. Birthday Celebration Billboard APIs (list, instant publish, custom email review, 1-click approve/reject)
+    if (stripped === '/api/birthdays' && request.method === 'GET') {
+      const openStub = env.SNOW_ROOM.getByName(OPEN_ROOM_CODE);
+      const items = await openStub.listApprovedBirthdays();
+      const resp = Response.json({ ok: true, items });
+      const h = new Headers(resp.headers);
+      h.set('Cache-Control', 'no-store, max-age=0');
+      return addSecurityHeaders(new Response(resp.body, { status: 200, headers: h }));
+    }
+
+    if ((stripped === '/api/birthday' || stripped === '/api/birthday/custom') && request.method === 'POST') {
+      const origin = request.headers.get('Origin');
+      if (!isAllowedOrigin(origin, url)) {
+        return addSecurityHeaders(Response.json({ ok: false, error: 'Forbidden origin' }, { status: 403 }));
+      }
+      const cl = Number(request.headers.get('content-length') || '0');
+      if (cl > 96000) {
+        return addSecurityHeaders(Response.json({ ok: false, error: '요청 크기가 너무 큽니다.' }, { status: 413 }));
+      }
+      let body: any;
+      try {
+        body = await request.json();
+      } catch {
+        return addSecurityHeaders(Response.json({ ok: false, error: '잘못된 JSON 형식입니다.' }, { status: 400 }));
+      }
+      const isCustom = stripped === '/api/birthday/custom';
+      const ipHash = await hashIp(clientIp);
+      const openStub = env.SNOW_ROOM.getByName(OPEN_ROOM_CODE);
+      const result = await openStub.submitBirthday({
+        recipient: body?.recipient || '',
+        sender: body?.sender || '',
+        templateId: body?.templateId || 'bday_cake',
+        customMessage: body?.customMessage || '',
+        bgPreset: body?.bgPreset || 'cake',
+        drawingDataUrl: body?.drawingDataUrl || '',
+        isCustom,
+        ipHash,
+      });
+      if (!result.ok) {
+        return addSecurityHeaders(Response.json({ ok: false, error: result.error }, { status: result.status }));
+      }
+
+      const shareUrl = `${url.origin}${BASE_PATH}/?bday=${encodeURIComponent(result.item.id)}`;
+      let emailSent = false;
+
+      if (isCustom && env.MAIL && result.reviewToken) {
+        const approveUrl = `${url.origin}${BASE_PATH}/api/birthday/moderate?id=${encodeURIComponent(result.item.id)}&action=approve&token=${encodeURIComponent(result.reviewToken)}`;
+        const rejectUrl = `${url.origin}${BASE_PATH}/api/birthday/moderate?id=${encodeURIComponent(result.item.id)}&action=reject&token=${encodeURIComponent(result.reviewToken)}`;
+        const previewUrl = `${url.origin}${BASE_PATH}/api/birthday/preview?id=${encodeURIComponent(result.item.id)}&token=${encodeURIComponent(result.reviewToken)}`;
+        try {
+          const rawMime = buildModerationMime({
+            id: result.item.id,
+            recipient: result.item.recipient,
+            sender: result.item.sender,
+            message: result.item.message,
+            bgPreset: result.item.bgPreset,
+            hasDrawing: Boolean(result.item.drawingDataUrl),
+            approveUrl,
+            rejectUrl,
+            previewUrl,
+          });
+          await env.MAIL.send(new EmailMessage(MAIL_FROM, MAIL_TO, rawMime));
+          emailSent = true;
+        } catch {
+          emailSent = false;
+        }
+      }
+
+      return addSecurityHeaders(
+        Response.json({
+          ok: true,
+          item: result.item,
+          pending: result.pending,
+          emailSent,
+          shareUrl,
+        })
+      );
+    }
+
+    if (stripped === '/api/birthday/preview' && request.method === 'GET') {
+      const id = url.searchParams.get('id') || '';
+      const token = url.searchParams.get('token') || '';
+      const openStub = env.SNOW_ROOM.getByName(OPEN_ROOM_CODE);
+      const prev = await openStub.getBirthdayPreview(id, token);
+      if (!prev.ok || !prev.item) {
+        return addSecurityHeaders(new Response('유효하지 않거나 만료된 미리보기 링크입니다.', { status: 403 }));
+      }
+      const approveUrl = `${url.origin}${BASE_PATH}/api/birthday/moderate?id=${encodeURIComponent(id)}&action=approve&token=${encodeURIComponent(token)}`;
+      const rejectUrl = `${url.origin}${BASE_PATH}/api/birthday/moderate?id=${encodeURIComponent(id)}&action=reject&token=${encodeURIComponent(token)}`;
+      const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>스노우타운 전광판 검토</title></head>
+      <body style="margin:0;padding:24px;background:#0f1d35;font-family:-apple-system,BlinkMacSystemFont,'Noto Sans KR',sans-serif;color:#0f172a;">
+        <div style="max-width:480px;margin:0 auto;background:#fff;border-radius:20px;padding:24px;box-shadow:0 16px 40px rgba(0,0,0,0.35);">
+          <div style="font-size:12px;font-weight:800;color:#2563eb;">SNOWTOWN CUSTOM MESSAGE REVIEW</div>
+          <h2 style="margin:6px 0 12px;">🎂 ${escapeHtml(prev.item.recipient)} — 검토 미리보기</h2>
+          <p style="font-size:18px;font-weight:800;color:#1e3a8a;background:#eff6ff;padding:14px;border-radius:12px;">${escapeHtml(prev.item.message)}</p>
+          <p style="font-size:13px;color:#475569;">보낸 사람: <strong>${escapeHtml(prev.item.sender)}</strong> · 현재 상태: <strong>${escapeHtml(prev.status || 'pending')}</strong></p>
+          ${prev.item.drawingDataUrl ? `<div style="margin:14px 0;text-align:center;"><img src="${prev.item.drawingDataUrl}" style="max-width:100%;border-radius:12px;border:2px solid #cbd5e1;" alt="첨부 그림"/></div>` : ''}
+          <div style="display:flex;gap:10px;margin-top:18px;">
+            <a href="${escapeHtml(approveUrl)}" style="flex:1;text-align:center;background:#10b981;color:#fff;text-decoration:none;font-weight:800;padding:14px;border-radius:12px;">✅ 승인 게시</a>
+            <a href="${escapeHtml(rejectUrl)}" style="flex:1;text-align:center;background:#ef4444;color:#fff;text-decoration:none;font-weight:800;padding:14px;border-radius:12px;">❌ 반려</a>
+          </div>
+        </div>
+      </body></html>`;
+      return addSecurityHeaders(new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }), true);
+    }
+
+    if (stripped === '/api/birthday/moderate' && request.method === 'GET') {
+      const id = url.searchParams.get('id') || '';
+      const token = url.searchParams.get('token') || '';
+      const action = url.searchParams.get('action') === 'reject' ? 'reject' : 'approve';
+      const openStub = env.SNOW_ROOM.getByName(OPEN_ROOM_CODE);
+      const res = await openStub.moderateBirthday(id, token, action);
+      const shareUrl = `${url.origin}${BASE_PATH}/?bday=${encodeURIComponent(id)}`;
+      const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>스노우타운 전광판 승인 결과</title></head>
+      <body style="margin:0;padding:28px;background:#0f1d35;font-family:-apple-system,BlinkMacSystemFont,'Noto Sans KR',sans-serif;color:#0f172a;">
+        <div style="max-width:460px;margin:0 auto;background:#fff;border-radius:20px;padding:26px;text-align:center;box-shadow:0 16px 40px rgba(0,0,0,0.35);">
+          <div style="font-size:44px;margin-bottom:8px;">${res.ok ? (action === 'approve' ? '✅' : '❌') : '⚠️'}</div>
+          <h2 style="margin:0 0 10px;">${escapeHtml(res.statusText)}</h2>
+          ${res.item ? `<p style="background:#f1f5f9;padding:14px;border-radius:12px;font-weight:700;color:#1e293b;">${escapeHtml(res.item.message)}</p>` : ''}
+          ${res.ok && action === 'approve' ? `<a href="${escapeHtml(shareUrl)}" style="display:inline-block;margin-top:14px;background:#2563eb;color:#fff;text-decoration:none;font-weight:800;padding:12px 20px;border-radius:12px;">❄️ 스노우타운 전광판 보러 가기</a>` : ''}
+        </div>
+      </body></html>`;
+      return addSecurityHeaders(new Response(html, { status: res.ok ? 200 : 403, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } }), true);
+    }
+
+    // 2. Health & Live Status API
     if (stripped === '/api/health' || stripped === '/api/status') {
       const openStub = env.SNOW_ROOM.getByName(OPEN_ROOM_CODE);
       const netCode = await hashIpToNetCode(clientIp);
       const netStub = env.SNOW_ROOM.getByName(netCode);
-      const [openStats, netStats] = await Promise.all([
+      const [openStats, netStats, globalStats] = await Promise.all([
         openStub.getStatusStats(),
         netStub.getStatusStats(),
+        openStub.getGlobalStats(),
       ]);
       return addSecurityHeaders(
         Response.json({
           ok: true,
           runtime: 'cloudflare-workers-do',
+          softRoomPlayers: SOFT_OPEN_PLAYERS,
+          maxServerPlayers: MAX_OPEN_PLAYERS,
+          maxChannels: MAX_OPEN_CHANNELS,
           onlineServerPlayers: openStats.online,
-          maxServerPlayers: openStats.max,
           queueLength: openStats.queueLength,
           networkPlayers: netStats.online,
+          globalStats,
         })
       );
     }
 
-    // 2. Invite Ticket Lookup API
+    // 3. Invite Ticket Lookup API
     if (stripped.startsWith('/api/invite/')) {
       const token = cleanText(decodeURIComponent(stripped.slice('/api/invite/'.length)), 24).toUpperCase();
       const openStub = env.SNOW_ROOM.getByName(OPEN_ROOM_CODE);
-      const [inv, openStats] = await Promise.all([
+      const [inv, openStats, callerIpHash] = await Promise.all([
         openStub.lookupInvite(token),
         openStub.getStatusStats(),
+        hashIp(clientIp),
       ]);
       if (!inv) {
         return addSecurityHeaders(
           Response.json({
             valid: false,
             inviteToken: token,
-            onlineServerPlayers: openStats.online,
-            maxServerPlayers: openStats.max,
+            maxServerPlayers: MAX_OPEN_PLAYERS,
             queueLength: openStats.queueLength,
           })
         );
@@ -1065,21 +1876,21 @@ export default {
           valid: true,
           inviteToken: token,
           roomCode: inv.room_code,
+          roomLabel: getRoomLabel(inv.room_code, inv.network_mode),
           hostName: inv.sender_name,
           networkMode: inv.network_mode,
-          playerCount: targetStats.online,
-          onlineServerPlayers: openStats.online,
-          maxServerPlayers: openStats.max,
-          queueLength: openStats.queueLength,
-          sameNetwork: inv.network_mode === 'local' ? inv.owner_ip === clientIp : true,
+          playerCount: inv.network_mode === 'local' ? targetStats.online : undefined,
+          maxServerPlayers: MAX_OPEN_PLAYERS,
+          queueLength: targetStats.queueLength,
+          sameNetwork: inv.network_mode === 'local' ? inv.owner_ip === callerIpHash : true,
         })
       );
     }
 
-    // 3. Authenticated & Origin-Verified Real-Time WebSocket Upgrade (/snowtown/ws or /ws)
+    // 4. Authenticated & Origin-Verified Real-Time WebSocket Upgrade (/snowtown/ws or /ws)
     if (stripped === '/ws') {
       const origin = request.headers.get('Origin');
-      if (!isAllowedOrigin(origin)) {
+      if (!isAllowedOrigin(origin, url)) {
         return new Response('Forbidden origin', { status: 403 });
       }
       if (request.headers.get('Upgrade') !== 'websocket') {
@@ -1093,20 +1904,37 @@ export default {
 
       let targetRoomCode = OPEN_ROOM_CODE;
       let resolvedMode: 'server' | 'local' = reqMode;
+      const myNetCode = await hashIpToNetCode(clientIp);
 
       if (isReconnect && requestedRoom) {
-        targetRoomCode = requestedRoom;
+        // Security: strictly allowlist reconnect targets (open channels OR caller's own NET room)
+        if (isValidOpenChannel(requestedRoom)) {
+          targetRoomCode = requestedRoom;
+          resolvedMode = 'server';
+        } else if (requestedRoom === myNetCode) {
+          targetRoomCode = myNetCode;
+          resolvedMode = 'local';
+        } else {
+          targetRoomCode = await pickBestOpenChannel(env);
+          resolvedMode = 'server';
+        }
       } else if (inviteToken) {
+        // Invite joiner: ALWAYS route to friend's exact room (even if 30..39 online, up to hard cap 40!)
         const openStub = env.SNOW_ROOM.getByName(OPEN_ROOM_CODE);
         const inv = await openStub.lookupInvite(inviteToken);
-        if (inv) {
+        if (inv && (isValidOpenChannel(inv.room_code) || inv.room_code.startsWith('NET-'))) {
           targetRoomCode = inv.room_code;
           resolvedMode = inv.network_mode;
         } else if (reqMode === 'local') {
-          targetRoomCode = await hashIpToNetCode(clientIp);
+          targetRoomCode = myNetCode;
+        } else {
+          targetRoomCode = await pickBestOpenChannel(env);
         }
       } else if (reqMode === 'local') {
-        targetRoomCode = await hashIpToNetCode(clientIp);
+        targetRoomCode = myNetCode;
+      } else {
+        // Regular open-server joiner: fill Room 1..12 sequentially (< 30 soft threshold)
+        targetRoomCode = await pickBestOpenChannel(env);
       }
 
       const stub = env.SNOW_ROOM.getByName(targetRoomCode);
@@ -1116,34 +1944,41 @@ export default {
       return stub.fetch(new Request(doUrl.toString(), request));
     }
 
-    // 4. Static Assets (HTML/JS/CSS/OG PNG/PWA SW — Unlimited Free Bandwidth!)
+    // 5. Static Assets (HTML/JS/CSS/OG PNG/PWA SW — Unlimited Free Bandwidth!)
     if (env.ASSETS) {
       if (pathname === BASE_PATH) {
         return Response.redirect(`${url.origin}${BASE_PATH}/`, 301);
       }
-      // Map /snowtown/... directly to asset path (assets uploaded at root of dist/)
       const assetUrl = new URL(request.url);
-      assetUrl.pathname = stripped === '/' ? '/index.html' : stripped;
+      assetUrl.pathname = stripped === '/index.html' ? '/' : stripped;
       const assetReq = new Request(assetUrl.toString(), request);
       const resp = await env.ASSETS.fetch(assetReq);
       if (resp.status !== 404) {
-        const resWithHeaders = addSecurityHeaders(resp);
-        if (assetUrl.pathname.endsWith('.html')) {
-          const h = new Headers(resWithHeaders.headers);
-          h.set('Cache-Control', 'no-store, no-cache, must-revalidate');
-          return new Response(resWithHeaders.body, { status: resWithHeaders.status, headers: h });
+        const isHtml = stripped === '/' || assetUrl.pathname.endsWith('.html');
+        const resWithHeaders = addSecurityHeaders(resp, isHtml);
+        const h = new Headers(resWithHeaders.headers);
+        if (!h.get('Content-Type')) {
+          if (assetUrl.pathname.endsWith('.css')) h.set('Content-Type', 'text/css; charset=utf-8');
+          else if (assetUrl.pathname.endsWith('.js')) h.set('Content-Type', 'application/javascript; charset=utf-8');
+          else if (assetUrl.pathname.endsWith('.svg')) h.set('Content-Type', 'image/svg+xml');
+          else if (assetUrl.pathname.endsWith('.json')) h.set('Content-Type', 'application/json; charset=utf-8');
+          else if (assetUrl.pathname.endsWith('.png')) h.set('Content-Type', 'image/png');
+          else if (assetUrl.pathname.endsWith('.jpg') || assetUrl.pathname.endsWith('.jpeg')) h.set('Content-Type', 'image/jpeg');
         }
-        return resWithHeaders;
+        if (isHtml) {
+          h.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+        }
+        return new Response(resWithHeaders.body, { status: resWithHeaders.status, headers: h });
       }
-      // SPA fallback to index.html
+      // SPA fallback to '/' (serves dist/index.html for /snowtown/about and any client route without 307 loop!)
       const fallbackUrl = new URL(request.url);
-      fallbackUrl.pathname = '/index.html';
+      fallbackUrl.pathname = '/';
       const fallbackResp = await env.ASSETS.fetch(new Request(fallbackUrl.toString(), request));
       const h = new Headers(fallbackResp.headers);
       h.set('Cache-Control', 'no-store, no-cache, must-revalidate');
-      return addSecurityHeaders(new Response(fallbackResp.body, { status: fallbackResp.status, headers: h }));
+      return addSecurityHeaders(new Response(fallbackResp.body, { status: fallbackResp.status, headers: h }), true);
     }
 
-    return new Response('SnowTown Cloudflare Worker Ready', { status: 200 });
+    return addSecurityHeaders(new Response('SnowTown Cloudflare Worker Ready', { status: 200 }));
   },
 };

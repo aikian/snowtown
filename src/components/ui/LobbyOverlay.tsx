@@ -111,12 +111,13 @@ export const LobbyOverlay: React.FC = () => {
     <div className="ac-lobby-backdrop">
       <div className="ac-passport-card">
         <div className="ac-passport-top">
+          <div className="st-brand-kicker">WINTER 3D SANDBOX</div>
           <div className="ac-brand-row">
-            <LeafEmblem size={25} />
+            <LeafEmblem size={24} />
             <h1 className="ac-title">스노우타운</h1>
           </div>
           <p className="ac-subtitle">
-            친구와 초대형 눈사람 1위에 도전하고, 이글루 짓기·눈싸움·눈 그림까지 함께 즐겨요!
+            초대형 눈사람 1위 도전 · 자유 이글루 건축 · 눈싸움 & 눈밭 스케치
           </p>
         </div>
 

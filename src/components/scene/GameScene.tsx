@@ -27,7 +27,8 @@ export const GameScene: React.FC = () => {
     thrownSnowballs,
   } = useGame();
 
-  const playerIds = Object.keys(players);
+  // Filter out client-side resident NPCs here so they are NEVER rendered twice (ResidentNPCs owns npc-* avatars!)
+  const playerIds = Object.keys(players).filter((pid) => !pid.startsWith('npc-'));
 
   return (
     <Canvas

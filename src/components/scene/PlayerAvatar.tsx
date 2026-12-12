@@ -239,7 +239,7 @@ export const PlayerAvatar: React.FC<PlayerAvatarProps> = ({ playerId, isLocal })
       smoothRot.current = p.rotY;
       prevRot.current = p.rotY;
       initialized.current = true;
-    } else if (isLocal) {
+    } else if (isLocal || playerId.startsWith('npc-')) {
       smoothPos.current.set(p.x, p.y, p.z);
       smoothRot.current = p.rotY;
     } else {

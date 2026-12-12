@@ -37,11 +37,9 @@ export const CarveShapeModal: React.FC = () => {
       onClick={handleBackdropClose}
     >
       <div className="ac-sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="ac-sheet-ribbon" style={{ background: '#3ec495' }}>
-          이글루 DIY 작업대
-        </div>
         <div className="ac-sheet-header">
           <div>
+            <div className="st-sheet-kicker">BLOCK WORKSHOP</div>
             <h3>눈 블록 모양 선택</h3>
             <p>
               같은 규격의 눈 블록 <strong>{count}개</strong>를 조각해요 · 각도·기울기 자유 배치

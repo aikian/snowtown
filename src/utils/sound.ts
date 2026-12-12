@@ -1,14 +1,436 @@
-// Rich procedural Animal Crossing-inspired winter Web Audio SFX engine
-// Uses master compressor, cached noise buffers, and gesture unlock for clean mobile playback.
+// Rich procedural winter village Web Audio SFX + lush Christmas Carol BGM engine
+// Uses master compressor, stereo hall convolution reverb, cached noise buffers,
+// and seamless gesture unlock for clean mobile playback.
 
 export type SurfaceKind = 'snow' | 'ice' | 'stone';
+
+interface MelodyNote {
+  step: number; // 0..7 within the bar (eighth-note grid)
+  midi: number;
+  len: number; // in eighth-note steps
+  vel?: number;
+}
+
+interface BarScore {
+  chord: number[]; // MIDI notes for warm felt piano
+  pad: number[]; // MIDI notes for soft winter strings
+  bass: Array<{ step: number; midi: number }>;
+  melody: MelodyNote[];
+  sleigh: 'festive' | 'gentle';
+  glissStep?: number;
+}
+
+const midiToFreq = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
+
+// 32-bar festive Christmas medley in warm F Major (~74s seamless loop @ 104 BPM)
+// Section 1 (Bars 1-8): Jingle Bells
+// Section 2 (Bars 9-16): Deck the Halls
+// Section 3 (Bars 17-24): We Wish You a Merry Christmas
+// Section 4 (Bars 25-32): Silent Night (cozy music-box & strings breather)
+const CHRISTMAS_MEDLEY: BarScore[] = [
+  // ─── Section 1: Jingle Bells (Bars 1-8) ───
+  {
+    chord: [53, 57, 60, 64], // Fmaj7
+    pad: [53, 60, 64],
+    bass: [{ step: 0, midi: 41 }, { step: 4, midi: 48 }],
+    melody: [
+      { step: 0, midi: 69, len: 2, vel: 0.92 },
+      { step: 2, midi: 69, len: 2, vel: 0.88 },
+      { step: 4, midi: 69, len: 4, vel: 0.98 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [53, 57, 60, 62], // F6 / Dm7
+    pad: [53, 57, 62],
+    bass: [{ step: 0, midi: 41 }, { step: 4, midi: 50 }],
+    melody: [
+      { step: 0, midi: 69, len: 2, vel: 0.92 },
+      { step: 2, midi: 69, len: 2, vel: 0.88 },
+      { step: 4, midi: 69, len: 4, vel: 0.98 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [53, 57, 60, 64], // Fmaj7
+    pad: [53, 60, 65],
+    bass: [{ step: 0, midi: 41 }, { step: 4, midi: 45 }],
+    melody: [
+      { step: 0, midi: 69, len: 2, vel: 0.92 },
+      { step: 2, midi: 72, len: 2, vel: 1.0 },
+      { step: 4, midi: 65, len: 3, vel: 0.94 },
+      { step: 7, midi: 67, len: 1, vel: 0.85 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [53, 57, 60, 64], // Fmaj7
+    pad: [53, 57, 64],
+    bass: [{ step: 0, midi: 41 }, { step: 4, midi: 48 }],
+    melody: [
+      { step: 0, midi: 69, len: 6, vel: 1.0 },
+    ],
+    sleigh: 'festive',
+    glissStep: 6,
+  },
+  {
+    chord: [58, 62, 65, 69], // Bbmaj7
+    pad: [58, 62, 65],
+    bass: [{ step: 0, midi: 46 }, { step: 4, midi: 41 }],
+    melody: [
+      { step: 0, midi: 70, len: 2, vel: 0.94 },
+      { step: 2, midi: 70, len: 2, vel: 0.9 },
+      { step: 4, midi: 70, len: 3, vel: 0.96 },
+      { step: 7, midi: 70, len: 1, vel: 0.84 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [57, 60, 64, 65], // Fmaj7/A
+    pad: [57, 60, 65],
+    bass: [{ step: 0, midi: 45 }, { step: 4, midi: 41 }],
+    melody: [
+      { step: 0, midi: 70, len: 2, vel: 0.92 },
+      { step: 2, midi: 69, len: 2, vel: 0.9 },
+      { step: 4, midi: 69, len: 2, vel: 0.92 },
+      { step: 6, midi: 69, len: 1, vel: 0.84 },
+      { step: 7, midi: 69, len: 1, vel: 0.88 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [55, 58, 60, 64], // C7 / G9 feel
+    pad: [55, 60, 64],
+    bass: [{ step: 0, midi: 43 }, { step: 4, midi: 48 }],
+    melody: [
+      { step: 0, midi: 72, len: 2, vel: 1.0 },
+      { step: 2, midi: 72, len: 2, vel: 0.95 },
+      { step: 4, midi: 70, len: 2, vel: 0.9 },
+      { step: 6, midi: 67, len: 2, vel: 0.86 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [53, 57, 60, 64], // Fmaj7
+    pad: [53, 57, 60],
+    bass: [{ step: 0, midi: 41 }, { step: 4, midi: 48 }],
+    melody: [
+      { step: 0, midi: 65, len: 5, vel: 1.0 },
+    ],
+    sleigh: 'festive',
+    glissStep: 5,
+  },
+
+  // ─── Section 2: Deck the Halls (Bars 9-16) ───
+  {
+    chord: [53, 57, 60, 64], // Fmaj7
+    pad: [53, 60, 65],
+    bass: [{ step: 0, midi: 41 }, { step: 4, midi: 48 }],
+    melody: [
+      { step: 0, midi: 72, len: 3, vel: 0.98 },
+      { step: 3, midi: 70, len: 1, vel: 0.88 },
+      { step: 4, midi: 69, len: 2, vel: 0.92 },
+      { step: 6, midi: 67, len: 2, vel: 0.88 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [58, 62, 65], // Bb
+    pad: [58, 62, 65],
+    bass: [{ step: 0, midi: 46 }, { step: 4, midi: 41 }],
+    melody: [
+      { step: 0, midi: 65, len: 2, vel: 0.92 },
+      { step: 2, midi: 67, len: 2, vel: 0.9 },
+      { step: 4, midi: 69, len: 2, vel: 0.95 },
+      { step: 6, midi: 65, len: 2, vel: 0.86 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [55, 58, 62, 65], // Gm7
+    pad: [55, 58, 62],
+    bass: [{ step: 0, midi: 43 }, { step: 4, midi: 48 }],
+    melody: [
+      { step: 0, midi: 67, len: 1, vel: 0.9 },
+      { step: 1, midi: 69, len: 1, vel: 0.92 },
+      { step: 2, midi: 70, len: 1, vel: 0.95 },
+      { step: 3, midi: 67, len: 1, vel: 0.88 },
+      { step: 4, midi: 69, len: 3, vel: 0.96 },
+      { step: 7, midi: 67, len: 1, vel: 0.85 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [53, 57, 60, 64], // Fmaj7
+    pad: [53, 57, 64],
+    bass: [{ step: 0, midi: 41 }, { step: 4, midi: 48 }],
+    melody: [
+      { step: 0, midi: 65, len: 2, vel: 0.92 },
+      { step: 2, midi: 64, len: 2, vel: 0.86 },
+      { step: 4, midi: 65, len: 4, vel: 0.98 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [53, 57, 60, 64], // Fmaj7
+    pad: [53, 60, 64],
+    bass: [{ step: 0, midi: 41 }, { step: 4, midi: 45 }],
+    melody: [
+      { step: 0, midi: 72, len: 3, vel: 1.0 },
+      { step: 3, midi: 70, len: 1, vel: 0.9 },
+      { step: 4, midi: 69, len: 2, vel: 0.94 },
+      { step: 6, midi: 67, len: 2, vel: 0.88 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [58, 62, 65, 69], // Bbmaj7
+    pad: [58, 62, 69],
+    bass: [{ step: 0, midi: 46 }, { step: 4, midi: 45 }],
+    melody: [
+      { step: 0, midi: 65, len: 2, vel: 0.92 },
+      { step: 2, midi: 67, len: 2, vel: 0.9 },
+      { step: 4, midi: 69, len: 2, vel: 0.96 },
+      { step: 6, midi: 65, len: 2, vel: 0.88 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [58, 62, 65, 69], // Bbmaj7 -> C9 feel
+    pad: [58, 62, 65],
+    bass: [{ step: 0, midi: 46 }, { step: 4, midi: 48 }],
+    melody: [
+      { step: 0, midi: 74, len: 1, vel: 0.98 },
+      { step: 1, midi: 74, len: 1, vel: 0.94 },
+      { step: 2, midi: 74, len: 1, vel: 0.96 },
+      { step: 3, midi: 74, len: 1, vel: 0.92 },
+      { step: 4, midi: 72, len: 3, vel: 1.0 },
+      { step: 7, midi: 70, len: 1, vel: 0.88 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [53, 57, 60, 64], // Fmaj7 + pickup C4
+    pad: [53, 57, 60],
+    bass: [{ step: 0, midi: 41 }, { step: 4, midi: 48 }],
+    melody: [
+      { step: 0, midi: 69, len: 2, vel: 0.94 },
+      { step: 2, midi: 67, len: 2, vel: 0.88 },
+      { step: 4, midi: 65, len: 2, vel: 0.96 },
+      { step: 6, midi: 60, len: 2, vel: 0.82 }, // pickup "We..."
+    ],
+    sleigh: 'festive',
+  },
+
+  // ─── Section 3: We Wish You a Merry Christmas (Bars 17-24) ───
+  {
+    chord: [53, 57, 60, 64], // Fmaj7
+    pad: [53, 57, 65],
+    bass: [{ step: 0, midi: 41 }, { step: 4, midi: 48 }],
+    melody: [
+      { step: 0, midi: 65, len: 2, vel: 0.96 },
+      { step: 2, midi: 65, len: 1, vel: 0.9 },
+      { step: 3, midi: 67, len: 1, vel: 0.92 },
+      { step: 4, midi: 65, len: 1, vel: 0.9 },
+      { step: 5, midi: 64, len: 1, vel: 0.86 },
+      { step: 6, midi: 62, len: 2, vel: 0.9 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [55, 58, 62, 65], // Gm7 / Bb
+    pad: [55, 58, 62],
+    bass: [{ step: 0, midi: 46 }, { step: 4, midi: 43 }],
+    melody: [
+      { step: 0, midi: 62, len: 2, vel: 0.88 },
+      { step: 2, midi: 62, len: 2, vel: 0.88 },
+      { step: 4, midi: 67, len: 2, vel: 0.96 },
+      { step: 6, midi: 67, len: 1, vel: 0.9 },
+      { step: 7, midi: 69, len: 1, vel: 0.92 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [55, 58, 60, 64], // C7
+    pad: [55, 60, 64],
+    bass: [{ step: 0, midi: 48 }, { step: 4, midi: 45 }],
+    melody: [
+      { step: 0, midi: 67, len: 1, vel: 0.92 },
+      { step: 1, midi: 65, len: 1, vel: 0.88 },
+      { step: 2, midi: 64, len: 2, vel: 0.92 },
+      { step: 4, midi: 60, len: 2, vel: 0.86 },
+      { step: 6, midi: 60, len: 2, vel: 0.86 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [57, 60, 62, 65], // Dm7 -> Bbmaj7
+    pad: [57, 62, 65],
+    bass: [{ step: 0, midi: 50 }, { step: 4, midi: 46 }],
+    melody: [
+      { step: 0, midi: 69, len: 2, vel: 0.98 },
+      { step: 2, midi: 69, len: 1, vel: 0.92 },
+      { step: 3, midi: 70, len: 1, vel: 0.95 },
+      { step: 4, midi: 69, len: 1, vel: 0.92 },
+      { step: 5, midi: 67, len: 1, vel: 0.88 },
+      { step: 6, midi: 65, len: 2, vel: 0.92 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [55, 58, 62, 65], // Gm7
+    pad: [55, 58, 65],
+    bass: [{ step: 0, midi: 43 }, { step: 4, midi: 48 }],
+    melody: [
+      { step: 0, midi: 62, len: 2, vel: 0.9 },
+      { step: 2, midi: 60, len: 1, vel: 0.84 },
+      { step: 3, midi: 60, len: 1, vel: 0.86 },
+      { step: 4, midi: 62, len: 2, vel: 0.92 },
+      { step: 6, midi: 67, len: 2, vel: 0.96 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [55, 58, 60, 64], // C7 -> Fmaj7
+    pad: [53, 57, 60],
+    bass: [{ step: 0, midi: 48 }, { step: 2, midi: 41 }],
+    melody: [
+      { step: 0, midi: 64, len: 2, vel: 0.92 },
+      { step: 2, midi: 65, len: 4, vel: 1.0 },
+      { step: 6, midi: 60, len: 2, vel: 0.84 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [53, 57, 60, 64], // Fmaj7
+    pad: [53, 57, 64],
+    bass: [{ step: 0, midi: 41 }, { step: 4, midi: 48 }],
+    melody: [
+      { step: 0, midi: 65, len: 2, vel: 0.92 },
+      { step: 2, midi: 65, len: 2, vel: 0.92 },
+      { step: 4, midi: 65, len: 2, vel: 0.94 },
+      { step: 6, midi: 64, len: 2, vel: 0.88 },
+    ],
+    sleigh: 'festive',
+  },
+  {
+    chord: [55, 58, 60, 64], // C9sus -> gentle transition to Silent Night
+    pad: [55, 60, 64],
+    bass: [{ step: 0, midi: 43 }, { step: 4, midi: 48 }],
+    melody: [
+      { step: 0, midi: 64, len: 2, vel: 0.88 },
+      { step: 2, midi: 65, len: 2, vel: 0.9 },
+      { step: 4, midi: 67, len: 4, vel: 0.9 },
+    ],
+    sleigh: 'gentle',
+    glissStep: 6,
+  },
+
+  // ─── Section 4: Silent Night — Dreamy Snowfall Music Box (Bars 25-32) ───
+  {
+    chord: [53, 57, 60, 64], // Fmaj7
+    pad: [53, 60, 64],
+    bass: [{ step: 0, midi: 41 }],
+    melody: [
+      { step: 0, midi: 72, len: 3, vel: 0.85 },
+      { step: 3, midi: 74, len: 1, vel: 0.8 },
+      { step: 4, midi: 72, len: 2, vel: 0.82 },
+      { step: 6, midi: 69, len: 2, vel: 0.78 },
+    ],
+    sleigh: 'gentle',
+  },
+  {
+    chord: [53, 57, 60, 62], // F6
+    pad: [53, 57, 62],
+    bass: [{ step: 0, midi: 41 }, { step: 4, midi: 50 }],
+    melody: [
+      { step: 0, midi: 69, len: 6, vel: 0.82 },
+    ],
+    sleigh: 'gentle',
+  },
+  {
+    chord: [53, 57, 60, 64], // Fmaj7
+    pad: [53, 60, 64],
+    bass: [{ step: 0, midi: 41 }],
+    melody: [
+      { step: 0, midi: 72, len: 3, vel: 0.85 },
+      { step: 3, midi: 74, len: 1, vel: 0.8 },
+      { step: 4, midi: 72, len: 2, vel: 0.82 },
+      { step: 6, midi: 69, len: 2, vel: 0.78 },
+    ],
+    sleigh: 'gentle',
+  },
+  {
+    chord: [55, 58, 60, 64], // C7
+    pad: [55, 60, 64],
+    bass: [{ step: 0, midi: 48 }, { step: 4, midi: 43 }],
+    melody: [
+      { step: 0, midi: 79, len: 4, vel: 0.88 },
+      { step: 4, midi: 79, len: 2, vel: 0.82 },
+      { step: 6, midi: 76, len: 2, vel: 0.8 },
+    ],
+    sleigh: 'gentle',
+  },
+  {
+    chord: [53, 57, 60, 64], // Fmaj7
+    pad: [53, 57, 65],
+    bass: [{ step: 0, midi: 41 }, { step: 4, midi: 48 }],
+    melody: [
+      { step: 0, midi: 77, len: 4, vel: 0.88 },
+      { step: 4, midi: 77, len: 2, vel: 0.82 },
+      { step: 6, midi: 72, len: 2, vel: 0.8 },
+    ],
+    sleigh: 'gentle',
+  },
+  {
+    chord: [58, 62, 65, 69], // Bbmaj7
+    pad: [58, 62, 69],
+    bass: [{ step: 0, midi: 46 }, { step: 4, midi: 41 }],
+    melody: [
+      { step: 0, midi: 74, len: 4, vel: 0.86 },
+      { step: 4, midi: 74, len: 2, vel: 0.82 },
+      { step: 6, midi: 77, len: 1, vel: 0.85 },
+      { step: 7, midi: 76, len: 1, vel: 0.8 },
+    ],
+    sleigh: 'gentle',
+  },
+  {
+    chord: [55, 58, 62, 65], // Gm7 -> C9
+    pad: [55, 58, 64],
+    bass: [{ step: 0, midi: 43 }, { step: 4, midi: 48 }],
+    melody: [
+      { step: 0, midi: 74, len: 2, vel: 0.84 },
+      { step: 2, midi: 72, len: 2, vel: 0.82 },
+      { step: 4, midi: 70, len: 2, vel: 0.8 },
+      { step: 6, midi: 67, len: 2, vel: 0.78 },
+    ],
+    sleigh: 'gentle',
+  },
+  {
+    chord: [53, 57, 60, 64], // Fmaj7 -> harp sparkle back to Jingle Bells!
+    pad: [53, 57, 64],
+    bass: [{ step: 0, midi: 41 }, { step: 4, midi: 48 }],
+    melody: [
+      { step: 0, midi: 65, len: 5, vel: 0.88 },
+    ],
+    sleigh: 'gentle',
+    glissStep: 4,
+  },
+];
 
 class CozySoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private bgmBus: GainNode | null = null;
+  private reverbSend: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private windStarted = false;
   private windGain: GainNode | null = null;
+  private bgmStarted = false;
+  private bgmTimer: number | null = null;
+  private bgmBar = 0;
+  private bgmStep = 0;
+  private nextStepTime = 0;
   private lastStepTime = 0;
   private lastRollTime = 0;
 
@@ -33,8 +455,32 @@ class CozySoundEngine {
       master.connect(compressor);
       compressor.connect(ctx.destination);
 
+      // Warm Christmas BGM sub-bus with smooth swell-in
+      const bgmBus = ctx.createGain();
+      bgmBus.gain.setValueAtTime(0.0001, ctx.currentTime);
+      bgmBus.gain.linearRampToValueAtTime(0.32, ctx.currentTime + 2.2);
+      bgmBus.connect(master);
+
+      // Lush snowy concert-hall stereo convolution reverb for BGM celesta, harp & sleigh bells
+      const reverbSend = ctx.createGain();
+      reverbSend.gain.value = 0.42;
+      try {
+        const convolver = ctx.createConvolver();
+        convolver.buffer = this.buildReverbImpulse(ctx, 2.0, 2.6);
+        const wetFilter = ctx.createBiquadFilter();
+        wetFilter.type = 'lowpass';
+        wetFilter.frequency.value = 3100;
+        reverbSend.connect(convolver);
+        convolver.connect(wetFilter);
+        wetFilter.connect(bgmBus);
+      } catch {
+        reverbSend.connect(bgmBus);
+      }
+
       this.ctx = ctx;
       this.masterGain = master;
+      this.bgmBus = bgmBus;
+      this.reverbSend = reverbSend;
       this.noiseBuffer = this.buildNoiseBuffer(ctx, 1.5);
 
       document.addEventListener('visibilitychange', () => {
@@ -43,6 +489,7 @@ class CozySoundEngine {
           this.ctx.suspend().catch(() => {});
         } else {
           this.ctx.resume().catch(() => {});
+          this.nextStepTime = Math.max(this.nextStepTime, this.ctx.currentTime + 0.08);
         }
       });
     }
@@ -54,6 +501,28 @@ class CozySoundEngine {
     if (this.ctx && !this.windStarted) {
       this.startWinterBreeze();
     }
+
+    if (this.ctx && !this.bgmStarted) {
+      this.startChristmasBgm();
+    }
+  }
+
+  private buildReverbImpulse(ctx: AudioContext, durationSec: number, decay: number): AudioBuffer {
+    const length = Math.floor(ctx.sampleRate * durationSec);
+    const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = impulse.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < length; i++) {
+        const t = i / length;
+        const env = Math.pow(1 - t, decay) * (1 - Math.exp(-i / (ctx.sampleRate * 0.015)));
+        const white = Math.random() * 2 - 1;
+        // Soft low-pass coloring inside the impulse for warm wooden holiday hall ambience
+        lp = lp * 0.62 + white * 0.38;
+        data[i] = lp * env;
+      }
+    }
+    return impulse;
   }
 
   private buildNoiseBuffer(ctx: AudioContext, seconds: number): AudioBuffer {
@@ -72,6 +541,290 @@ class CozySoundEngine {
       data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.55) * 0.72));
     }
     return buffer;
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  // 🎄 Cozy Christmas Village BGM Sequencer (Web Audio API)
+  // ═══════════════════════════════════════════════════════════
+  private startChristmasBgm() {
+    if (!this.ctx || !this.bgmBus || this.bgmStarted) return;
+    this.bgmStarted = true;
+    this.bgmBar = 0;
+    this.bgmStep = 0;
+    this.nextStepTime = this.ctx.currentTime + 0.14;
+
+    // 104 BPM -> 1 eighth-note step = 60 / 104 / 2 = 0.28846s
+    const eighthSec = 60 / 104 / 2;
+
+    const tick = () => {
+      if (!this.ctx || !this.bgmBus) return;
+      if (this.ctx.state !== 'running' || document.hidden) return;
+
+      const now = this.ctx.currentTime;
+      if (this.nextStepTime < now - 0.2) {
+        this.nextStepTime = now + 0.06;
+      }
+
+      const lookAhead = now + 0.28;
+      while (this.nextStepTime < lookAhead) {
+        const isOffBeat = this.bgmStep % 2 === 1;
+        const swingOffset = isOffBeat ? eighthSec * 0.08 : 0;
+        const when = this.nextStepTime + swingOffset;
+
+        this.scheduleBgmStep(this.bgmBar, this.bgmStep, when, eighthSec);
+
+        this.nextStepTime += eighthSec;
+        this.bgmStep += 1;
+        if (this.bgmStep >= 8) {
+          this.bgmStep = 0;
+          this.bgmBar = (this.bgmBar + 1) % CHRISTMAS_MEDLEY.length;
+        }
+      }
+    };
+
+    this.bgmTimer = window.setInterval(tick, 100);
+    tick();
+  }
+
+  private scheduleBgmStep(barIdx: number, step: number, when: number, eighthSec: number) {
+    const bar = CHRISTMAS_MEDLEY[barIdx];
+    if (!bar) return;
+
+    // 1. Warm velvet winter string pad on bar downbeat
+    if (step === 0) {
+      this.playVelvetPad(bar.pad, when, eighthSec * 8.2);
+      // Warm felt-piano chord roll on beat 1
+      this.playWarmChord(bar.chord, when, eighthSec * 4.4, 0.125);
+    }
+    // Gentle syncopated mid-bar chord glow on beat 3 (step 4)
+    if (step === 4) {
+      this.playWarmChord(bar.chord, when, eighthSec * 3.8, bar.sleigh === 'festive' ? 0.095 : 0.065);
+    }
+
+    // 2. Walking pizzicato upright bass
+    for (const b of bar.bass) {
+      if (b.step === step) {
+        this.playWarmBass(b.midi, when, eighthSec * 3.2);
+      }
+    }
+
+    // 3. Sparkling Christmas Celesta / Music-Box melody
+    for (const note of bar.melody) {
+      if (note.step === step) {
+        this.playCelesta(note.midi, when, Math.max(0.32, note.len * eighthSec * 1.18), note.vel ?? 0.9);
+      }
+    }
+
+    // 4. Shimmering Sleigh Bells!
+    if (bar.sleigh === 'festive') {
+      if (step === 0 || step === 4) {
+        this.playSleighBell(when, 0.115, true);
+      } else if (step === 2 || step === 6) {
+        this.playSleighBell(when, 0.088, false);
+      } else if (step === 3 || step === 7) {
+        this.playSleighBell(when, 0.045, false);
+      }
+    } else if (step === 0) {
+      // Soft sparkling single sleigh chime on Silent Night downbeat
+      this.playSleighBell(when, 0.052, true);
+    }
+
+    // 5. Festive harp glissando on phrase transitions
+    if (bar.glissStep !== undefined && bar.glissStep === step) {
+      this.playHarpGliss(when);
+    }
+  }
+
+  private playCelesta(midi: number, t: number, duration: number, vel: number) {
+    if (!this.ctx || !this.bgmBus || !this.reverbSend) return;
+    const freq = midiToFreq(midi);
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(0.22 * vel, t + 0.011);
+    env.gain.exponentialRampToValueAtTime(0.06 * vel, t + Math.min(0.26, duration * 0.45));
+    env.gain.exponentialRampToValueAtTime(0.0006, t + duration + 0.25);
+
+    // Pure warm celesta fundamental
+    const osc1 = this.ctx.createOscillator();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, t);
+    osc1.connect(env);
+
+    // Soft wooden 2nd harmonic
+    const osc2 = this.ctx.createOscillator();
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(freq * 2, t);
+    const g2 = this.ctx.createGain();
+    g2.gain.setValueAtTime(0.18, t);
+    g2.gain.exponentialRampToValueAtTime(0.001, t + Math.min(0.24, duration * 0.45));
+    osc2.connect(g2);
+    g2.connect(env);
+
+    // Tiny crystalline music-box bell ping (4th harmonic)
+    const osc3 = this.ctx.createOscillator();
+    osc3.type = 'sine';
+    osc3.frequency.setValueAtTime(freq * 4, t);
+    const g3 = this.ctx.createGain();
+    g3.gain.setValueAtTime(0.055, t);
+    g3.gain.exponentialRampToValueAtTime(0.0008, t + 0.11);
+    osc3.connect(g3);
+    g3.connect(env);
+
+    env.connect(this.bgmBus);
+    env.connect(this.reverbSend);
+
+    const stopAt = t + duration + 0.28;
+    osc1.start(t);
+    osc2.start(t);
+    osc3.start(t);
+    osc1.stop(stopAt);
+    osc2.stop(stopAt);
+    osc3.stop(t + 0.14);
+  }
+
+  private playWarmChord(midis: number[], t: number, duration: number, gainLevel: number) {
+    if (!this.ctx || !this.bgmBus || !this.reverbSend) return;
+    const perNote = gainLevel / Math.max(1, Math.sqrt(midis.length));
+
+    midis.forEach((m, i) => {
+      if (!this.ctx || !this.bgmBus || !this.reverbSend) return;
+      const start = t + i * 0.018;
+      const freq = midiToFreq(m);
+
+      const osc = this.ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, start);
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1350, start);
+      filter.frequency.exponentialRampToValueAtTime(620, start + duration);
+
+      const env = this.ctx.createGain();
+      env.gain.setValueAtTime(0.0001, start);
+      env.gain.linearRampToValueAtTime(perNote, start + 0.025);
+      env.gain.exponentialRampToValueAtTime(0.0008, start + duration);
+
+      osc.connect(filter);
+      filter.connect(env);
+      env.connect(this.bgmBus);
+      env.connect(this.reverbSend);
+
+      osc.start(start);
+      osc.stop(start + duration + 0.05);
+    });
+  }
+
+  private playWarmBass(midi: number, t: number, duration: number) {
+    if (!this.ctx || !this.bgmBus) return;
+    const freq = midiToFreq(midi);
+
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq * 1.008, t);
+    osc.frequency.exponentialRampToValueAtTime(freq, t + 0.045);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(420, t);
+    filter.frequency.exponentialRampToValueAtTime(210, t + Math.min(0.45, duration));
+
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(0.24, t + 0.015);
+    env.gain.exponentialRampToValueAtTime(0.001, t + Math.min(0.7, duration));
+
+    osc.connect(filter);
+    filter.connect(env);
+    env.connect(this.bgmBus);
+
+    osc.start(t);
+    osc.stop(t + Math.min(0.75, duration + 0.05));
+  }
+
+  private playVelvetPad(midis: number[], t: number, duration: number) {
+    if (!this.ctx || !this.bgmBus || !this.reverbSend) return;
+    const perNote = 0.052 / Math.max(1, midis.length);
+
+    midis.forEach((m, idx) => {
+      if (!this.ctx || !this.bgmBus || !this.reverbSend) return;
+      const freq = midiToFreq(m);
+
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.detune.value = idx % 2 === 0 ? -5 : 5;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 920;
+
+      const env = this.ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t);
+      env.gain.linearRampToValueAtTime(perNote, t + 0.45);
+      env.gain.setValueAtTime(perNote, t + Math.max(0.55, duration - 0.55));
+      env.gain.exponentialRampToValueAtTime(0.0005, t + duration);
+
+      osc.connect(filter);
+      filter.connect(env);
+      env.connect(this.bgmBus);
+      env.connect(this.reverbSend);
+
+      osc.start(t);
+      osc.stop(t + duration + 0.05);
+    });
+  }
+
+  private playSleighBell(t: number, volume: number, accent: boolean) {
+    if (!this.ctx || !this.bgmBus || !this.reverbSend || !this.noiseBuffer) return;
+
+    // 1. Crisp metallic jingle noise shake
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const offset = Math.random() * Math.max(0.1, this.noiseBuffer.duration - 0.25);
+
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(accent ? 6400 : 7100, t);
+    bp.Q.value = 2.6;
+
+    const env = this.ctx.createGain();
+    const dur = accent ? 0.14 : 0.085;
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(volume, t + 0.008);
+    env.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+
+    src.connect(bp);
+    bp.connect(env);
+    env.connect(this.bgmBus);
+    env.connect(this.reverbSend);
+    src.start(t, offset, dur + 0.02);
+
+    // 2. Subtle inharmonic brass sleigh-bell jingle partials
+    const partials = accent ? [4890, 6230, 7610] : [5540, 7120];
+    partials.forEach((pFreq, i) => {
+      if (!this.ctx || !this.reverbSend) return;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(pFreq + (Math.random() - 0.5) * 90, t + i * 0.004);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t + i * 0.004);
+      g.gain.linearRampToValueAtTime(volume * 0.16, t + i * 0.004 + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + dur + 0.03);
+      osc.connect(g);
+      g.connect(this.reverbSend);
+      osc.start(t + i * 0.004);
+      osc.stop(t + dur + 0.05);
+    });
+  }
+
+  private playHarpGliss(t: number) {
+    // Sparkling ascending Fmaj9 harp cascade
+    const arp = [65, 67, 69, 72, 76, 77, 81, 84];
+    arp.forEach((m, idx) => {
+      this.playCelesta(m, t + idx * 0.048, 0.55, 0.42 + idx * 0.035);
+    });
   }
 
   private getBus(): { ctx: AudioContext; out: GainNode } | null {
@@ -107,7 +860,7 @@ class CozySoundEngine {
       lfoGain.connect(filter.frequency);
 
       const gain = this.ctx.createGain();
-      gain.gain.value = 0.015;
+      gain.gain.value = 0.011;
       this.windGain = gain;
 
       src.connect(filter);

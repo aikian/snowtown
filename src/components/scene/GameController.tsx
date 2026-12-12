@@ -4,22 +4,23 @@ import * as THREE from 'three';
 import { useGame } from '../../store/useGameStore';
 import { ContextAction, PlacedSnowBlock } from '../../types/game';
 import {
-  CAMPFIRE_POS,
   COTTAGES,
   FESTIVAL_TREE_POS,
   getSurfaceType,
   HIGHWAY_BILLBOARDS,
   ISLAND_RADIUS,
+  PLAZA_RADIUS,
   PROP_META,
   ROCKS,
   TREES,
+  VERTICAL_AD_TOWERS,
 } from '../../utils/worldData';
 import { BLOCK_SHAPE_META, BLOCK_UNIT, CARVE_MIN_RADIUS, getBlocksFromSnowballRadius } from '../../utils/blockShapes';
 import { sound } from '../../utils/sound';
 import { emitSnowVfx } from './SnowVfxSystem';
 
 const MAX_SOLO_RADIUS = 1.9;
-const MAX_COOP_RADIUS = 2.45;
+const MAX_COOP_RADIUS = 3.6;
 const MIN_SNOWBALL_RADIUS = 0.16;
 const BASE_FOV = 45;
 
@@ -100,6 +101,7 @@ export const GameController: React.FC = () => {
     thrownRef,
     placementRef,
     tapPlaceRef,
+    tapAdRef,
     drawMode,
     drawColor,
     drawSize,
@@ -107,6 +109,7 @@ export const GameController: React.FC = () => {
     juiceRef,
     setContextAction,
     setNearbyPlacedBlockId,
+    setActiveAdPopup,
     syncLocalPlayerTransform,
     syncSnowballPush,
     reportSnowballHit,
@@ -122,7 +125,7 @@ export const GameController: React.FC = () => {
     nudgePlacementSide,
   } = useGame();
 
-  const { camera } = useThree();
+  const { camera, scene } = useThree();
   const keysRef = useRef<Record<string, boolean>>({});
   const velRef = useRef({ x: 0, y: 0, z: 0 });
   const playerYRef = useRef(0);
@@ -135,6 +138,7 @@ export const GameController: React.FC = () => {
   const lastStepVfxRef = useRef(0);
   const reducedMotionRef = useRef(false);
   const lastTapSeqRef = useRef(0);
+  const lastAdTapSeqRef = useRef(0);
   const lastDrawWorldRef = useRef<{ x: number; z: number; strokeId?: string } | null>(null);
   const savedPitchBeforeDrawRef = useRef<number | null>(null);
   const raycasterRef = useRef(new THREE.Raycaster());
@@ -308,10 +312,10 @@ export const GameController: React.FC = () => {
       }
     };
 
-    resolveCircle(CAMPFIRE_POS.x, CAMPFIRE_POS.z, CAMPFIRE_POS.radius);
     resolveCircle(FESTIVAL_TREE_POS.x, FESTIVAL_TREE_POS.z, FESTIVAL_TREE_POS.radius);
     for (const c of COTTAGES) resolveCircle(c.x, c.z, c.radius);
     for (const bb of HIGHWAY_BILLBOARDS) resolveCircle(bb.x, bb.z, 1.5);
+    for (const vt of VERTICAL_AD_TOWERS) resolveCircle(vt.x, vt.z, 2.2);
     for (const t of TREES) resolveCircle(t.x, t.z, t.radius);
     for (const r of ROCKS) resolveCircle(r.x, r.z, r.radius);
     for (const sm of snowmenRef.current) {
@@ -386,90 +390,102 @@ export const GameController: React.FC = () => {
       }
     }
 
-    // 2. Clean, Predictable Snowball Rolling (NEVER moves by itself on snow!)
+    // 2. Clean, Predictable Snowball Rolling & Solid Rim Collision (even for snowballs made by other players!)
     let pushingId: string | null = null;
     const nowMs = Date.now();
 
-    if (!me.carrying) {
-      for (const ball of snowballsRef.current) {
-        const dx = ball.x - nx;
-        const dz = ball.z - nz;
-        const dist = Math.hypot(dx, dz);
-        const touchDist = ball.radius + 0.48;
+    for (const ball of snowballsRef.current) {
+      let dx = ball.x - nx;
+      let dz = ball.z - nz;
+      let dist = Math.hypot(dx, dz);
+      const touchDist = ball.radius + 0.48;
 
-        if (dist < touchDist && dist > 0.001) {
-          const dirX = dx / dist;
-          const dirZ = dz / dist;
+      if (dist < touchDist) {
+        if (dist <= 0.001) {
+          dx = Math.sin(nRotY) || 1;
+          dz = Math.cos(nRotY) || 0;
+          dist = Math.hypot(dx, dz) || 1;
+        }
+        const dirX = dx / dist;
+        const dirZ = dz / dist;
 
-          // Only roll the snowball when the player is ACTIVELY steering into it!
-          const intentDot = worldDirX * dirX + worldDirZ * dirZ;
-          if (inputMag > 0.08 && intentDot > 0.15) {
-            pushingId = ball.id;
-            const isCoop = ball.pushers.length >= 2;
-            const maxR = isCoop ? MAX_COOP_RADIUS : MAX_SOLO_RADIUS;
-            const weightFactor = Math.max(0.5, 1.1 - ball.radius * 0.24) * (isCoop ? 1.4 : 1.0);
-            const pushSpeed = Math.min(moveSpeed, baseSpeed) * weightFactor;
-
-            // Smooth steering blend so rolling follows your thumb cleanly without wild jumps
-            const blendX = dirX * 0.42 + worldDirX * 0.58;
-            const blendZ = dirZ * 0.42 + worldDirZ * 0.58;
-            const bLen = Math.hypot(blendX, blendZ) || 1;
-            const moveX = (blendX / bLen) * pushSpeed * dt;
-            const moveZ = (blendZ / bLen) * pushSpeed * dt;
-
-            ball.x += moveX;
-            ball.z += moveZ;
-
-            const ballSurf = getSurfaceType(ball.x, ball.z);
-            // Only preserve momentum on the frozen skating pond — zero self-drift on snow!
-            if (ballSurf === 'ice') {
-              ball.vx = (blendX / bLen) * pushSpeed;
-              ball.vz = (blendZ / bLen) * pushSpeed;
-            } else {
-              ball.vx = 0;
-              ball.vz = 0;
+        // Roll snowballs when empty-handed & actively steering into them!
+        const intentDot = worldDirX * dirX + worldDirZ * dirZ;
+        if (!me.carrying && inputMag > 0.08 && intentDot > 0.15) {
+          pushingId = ball.id;
+          // Strictly verify active real co-op pushers physically beside this snowball right now (no stale IDs!)
+          const livePushers: string[] = [me.id];
+          for (const [pid, other] of Object.entries(playersRef.current)) {
+            if (pid === me.id || pid.startsWith('npc-')) continue;
+            if (
+              other.pushingSnowballId === ball.id &&
+              Math.hypot(other.x - ball.x, other.z - ball.z) < ball.radius + 1.5
+            ) {
+              livePushers.push(pid);
             }
+          }
+          ball.pushers = livePushers;
+          const isCoop = livePushers.length >= 2;
+          const maxR = isCoop ? MAX_COOP_RADIUS : MAX_SOLO_RADIUS;
+          const weightFactor = Math.max(0.45, 1.1 - ball.radius * 0.2) * (isCoop ? 1.48 : 1.0);
+          const pushSpeed = Math.min(moveSpeed, baseSpeed) * weightFactor;
 
-            const bDist = Math.hypot(ball.x, ball.z);
-            if (bDist > ISLAND_RADIUS - 2.0) {
-              const s = (ISLAND_RADIUS - 2.0) / bDist;
-              ball.x *= s;
-              ball.z *= s;
-            }
+          // Smooth steering blend so rolling follows your thumb cleanly without wild jumps
+          const blendX = dirX * 0.42 + worldDirX * 0.58;
+          const blendZ = dirZ * 0.42 + worldDirZ * 0.58;
+          const bLen = Math.hypot(blendX, blendZ) || 1;
+          const moveX = (blendX / bLen) * pushSpeed * dt;
+          const moveZ = (blendZ / bLen) * pushSpeed * dt;
 
-            const rolledDist = Math.hypot(moveX, moveZ);
-            ball.rotZ -= moveX / Math.max(ball.radius, 0.2);
-            ball.rotX += moveZ / Math.max(ball.radius, 0.2);
+          ball.x += moveX;
+          ball.z += moveZ;
 
-            if (ballSurf === 'snow') {
-              const growthRate = isCoop ? 0.068 : 0.048;
-              ball.radius = Math.min(maxR, ball.radius + rolledDist * growthRate);
-              addSnowTrail(ball.x, ball.z, ball.radius * 0.85);
-              if (rolledDist > 0.01) sound.playSnowRoll(ball.radius);
-            } else if (ballSurf === 'stone') {
-              ball.radius = Math.max(0.22, ball.radius - rolledDist * 0.02);
-              if (rolledDist > 0.01) sound.playFootstep('stone');
-            } else if (ballSurf === 'ice' && rolledDist > 0.01) {
-              sound.playFootstep('ice');
-            }
-
-            ball.lastRolledAt = nowMs;
-            ball.updatedAt = nowMs;
-            if (!ball.pushers.includes(me.id)) {
-              ball.pushers = [...ball.pushers, me.id];
-            }
-            syncSnowballPush(ball);
+          const ballSurf = getSurfaceType(ball.x, ball.z);
+          // Only preserve momentum on the frozen skating pond — zero self-drift on snow!
+          if (ballSurf === 'ice') {
+            ball.vx = (blendX / bLen) * pushSpeed;
+            ball.vz = (blendZ / bLen) * pushSpeed;
+          } else {
+            ball.vx = 0;
+            ball.vz = 0;
           }
 
-          // Keep player cleanly at the snowball's rim without pushing the ball when idle
-          nx = ball.x - dirX * touchDist;
-          nz = ball.z - dirZ * touchDist;
-        } else if (ball.pushers.includes(me.id)) {
-          ball.pushers = ball.pushers.filter((id) => id !== me.id);
-          ball.vx = 0;
-          ball.vz = 0;
+          const bDist = Math.hypot(ball.x, ball.z);
+          if (bDist > ISLAND_RADIUS - 2.0) {
+            const s = (ISLAND_RADIUS - 2.0) / bDist;
+            ball.x *= s;
+            ball.z *= s;
+          }
+
+          const rolledDist = Math.hypot(moveX, moveZ);
+          ball.rotZ -= moveX / Math.max(ball.radius, 0.2);
+          ball.rotX += moveZ / Math.max(ball.radius, 0.2);
+
+          if (ballSurf === 'snow') {
+            const growthRate = isCoop ? 0.068 : 0.048;
+            ball.radius = Math.min(maxR, ball.radius + rolledDist * growthRate);
+            addSnowTrail(ball.x, ball.z, ball.radius * 0.85);
+            if (rolledDist > 0.01) sound.playSnowRoll(ball.radius);
+          } else if (ballSurf === 'stone') {
+            ball.radius = Math.max(0.22, ball.radius - rolledDist * 0.02);
+            if (rolledDist > 0.01) sound.playFootstep('stone');
+          } else if (ballSurf === 'ice' && rolledDist > 0.01) {
+            sound.playFootstep('ice');
+          }
+
+          ball.lastRolledAt = nowMs;
+          ball.updatedAt = nowMs;
           syncSnowballPush(ball);
         }
+
+        // Solid rim collision (even when carrying props/blocks!) so you NEVER walk straight through a snowball!
+        nx = ball.x - dirX * touchDist;
+        nz = ball.z - dirZ * touchDist;
+      } else if (ball.pushers.includes(me.id)) {
+        ball.pushers = ball.pushers.filter((id) => id !== me.id);
+        ball.vx = 0;
+        ball.vz = 0;
+        syncSnowballPush(ball);
       }
     }
 
@@ -648,6 +664,36 @@ export const GameController: React.FC = () => {
         if (Math.random() < 0.35) {
           emitSnowVfx(last.x, 0.04, last.z, 'step');
           sound.playFootstep('snow');
+        }
+      }
+    }
+
+    // 4b. TAP ON GIANT BILLBOARDS / FLOATING BALLOONS / SKY BLIMP -> OPEN AD POPUP!
+    const adTap = tapAdRef.current;
+    if (adTap && adTap.seq !== lastAdTapSeqRef.current) {
+      lastAdTapSeqRef.current = adTap.seq;
+      if (!drawMode) {
+        const rc = raycasterRef.current;
+        tempVec2Ref.current.set(adTap.ndcX, adTap.ndcY);
+        rc.setFromCamera(tempVec2Ref.current, camera);
+        const adRoots: THREE.Object3D[] = [];
+        scene.traverse((obj) => {
+          if (obj.userData?.adClick) {
+            adRoots.push(obj);
+          }
+        });
+        if (adRoots.length > 0) {
+          const hits = rc.intersectObjects(adRoots, true);
+          if (hits.length > 0) {
+            let cur: THREE.Object3D | null = hits[0].object;
+            while (cur && !cur.userData?.adClick) {
+              cur = cur.parent;
+            }
+            if (cur?.userData?.adClick) {
+              sound.playUiTick(740);
+              setActiveAdPopup(cur.userData.adClick);
+            }
+          }
         }
       }
     }
@@ -1094,6 +1140,8 @@ function computeSmartAction(
     for (let j = i + 1; j < snowballs.length; j++) {
       const a = snowballs[i];
       const b = snowballs[j];
+      // Prevent accidental micro-snowmen from two tiny throwing snowballs (< 0.44)!
+      if (Math.max(a.radius, b.radius) < 0.44) continue;
       const pairDist = Math.hypot(a.x - b.x, a.z - b.z);
       if (pairDist < a.radius + b.radius + 0.68) {
         const nearA = Math.hypot(a.x - px, a.z - pz) < a.radius + 2.3;
@@ -1169,6 +1217,16 @@ function computeSmartAction(
         targetId: b.id,
       };
     }
+  }
+
+  // Keep central cobblestone plaza clean & uncluttered — no crafting snowballs on plaza tiles!
+  if (Math.hypot(px, pz) < PLAZA_RADIUS) {
+    return {
+      type: 'none',
+      label: '눈밭으로 이동',
+      accent: '#7892b0',
+      subtext: '타일 밖에서 눈 뭉치기',
+    };
   }
 
   return {

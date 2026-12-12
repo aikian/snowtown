@@ -43,6 +43,7 @@ export const MobileHUD: React.FC = () => {
   const {
     mode,
     connected,
+    roomLabel,
     myId,
     players,
     contextAction,
@@ -57,12 +58,14 @@ export const MobileHUD: React.FC = () => {
     cameraPitchRef,
     cameraZoomRef,
     tapPlaceRef,
+    tapAdRef,
     drawStrokeQueueRef,
     setDrawMode,
     setDrawColor,
     setDrawSize,
     undoSnowDrawStroke,
     clearSnowDrawing,
+    openAboutPage,
     triggerPrimaryAction,
     triggerJump,
     rotatePlacement,
@@ -79,6 +82,7 @@ export const MobileHUD: React.FC = () => {
   } = useGame();
 
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [roomInfoOpen, setRoomInfoOpen] = useState(false);
   // Collapsed by default so the screen stays ultra-clean! Expand only when fine-tuning angles/shapes.
   const [diyExpanded, setDiyExpanded] = useState(false);
   const [hitSplatActive, setHitSplatActive] = useState(false);
@@ -116,7 +120,7 @@ export const MobileHUD: React.FC = () => {
   const isHoldingBlock = me?.carrying?.kind === 'snowblock';
   const pouchCount = me?.carrying?.kind === 'snowblock' ? (me.carrying.count ?? 1) : 0;
   const heldShape = me?.carrying?.kind === 'snowblock' ? me.carrying.shape : placementUI.selectedShape;
-  const playerCount = Object.keys(players).length;
+  const playerCount = Object.keys(players).filter((k) => !k.startsWith('npc-')).length;
 
   useEffect(() => {
     if (!isHoldingBlock) setDiyExpanded(false);
@@ -185,8 +189,8 @@ export const MobileHUD: React.FC = () => {
       return;
     }
 
-    // Track potential direct screen-tap for Block Placement!
-    if (isHoldingBlock && camPointers.current.size === 0) {
+    // Track clean tap for Block Placement OR clicking 3D Billboards / Sky Ads!
+    if (camPointers.current.size === 0) {
       tapCandidate.current = {
         id: e.pointerId,
         startX: e.clientX,
@@ -298,18 +302,21 @@ export const MobileHUD: React.FC = () => {
       return;
     }
 
-    // Fire direct screen-tap placement if finger lifted quickly without dragging!
+    // Fire direct screen-tap placement (if holding block) OR 3D billboard/ad click!
     if (
       tapCandidate.current &&
       tapCandidate.current.id === e.pointerId &&
       !tapCandidate.current.moved &&
-      performance.now() - tapCandidate.current.startTime < 300 &&
-      isHoldingBlock
+      performance.now() - tapCandidate.current.startTime < 340
     ) {
       const ndcX = (e.clientX / window.innerWidth) * 2 - 1;
       const ndcY = -(e.clientY / window.innerHeight) * 2 + 1;
       tapSeqRef.current += 1;
-      tapPlaceRef.current = { ndcX, ndcY, seq: tapSeqRef.current };
+      if (isHoldingBlock) {
+        tapPlaceRef.current = { ndcX, ndcY, seq: tapSeqRef.current };
+      } else {
+        tapAdRef.current = { ndcX, ndcY, seq: tapSeqRef.current };
+      }
     }
     if (tapCandidate.current?.id === e.pointerId) {
       tapCandidate.current = null;
@@ -366,14 +373,47 @@ export const MobileHUD: React.FC = () => {
         </div>
       )}
 
-      {/* Ultra-Clean Top-Left Bar: Server Badge + Share + Snow Drawing Toggle */}
+      {/* Ultra-Clean Top Bar: Share & Drawing (Left) + Clickable Server Room Badge (Top-Right) */}
       <div className="ac-hud-top">
         <div className="ac-top-left">
           <button
             type="button"
+            className="ac-nook-icon accent-mint"
+            onClick={() => {
+              setRoomInfoOpen(false);
+              setInviteOpen(true);
+            }}
+            aria-label="초대장 공유하기"
+            title="초대장 공유하기"
+          >
+            <Share2 size={15} />
+          </button>
+
+          <button
+            type="button"
+            className={`ac-nook-icon ${drawMode ? 'is-active' : ''}`}
+            onClick={() => {
+              sound.playUiTick(drawMode ? 480 : 720);
+              setRoomInfoOpen(false);
+              setDrawMode(!drawMode);
+            }}
+            aria-label="눈 바닥 그림 그리기"
+            title="눈 바닥 그림 그리기"
+          >
+            <Pencil size={15} />
+          </button>
+        </div>
+
+        <div className="ac-top-right snow-room-anchor">
+          <button
+            type="button"
             className="ac-village-badge"
-            onClick={() => setInviteOpen(true)}
-            title="초대장 보내기"
+            onClick={() => {
+              sound.playUiTick(680);
+              setRoomInfoOpen((v) => !v);
+            }}
+            aria-expanded={roomInfoOpen}
+            title="현재 방 위치 보기"
           >
             {mode === 'local' ? <Wifi size={15} color="#2ea379" /> : <LeafEmblem size={16} />}
             <span className={`ac-live-dot ${mode !== 'solo' && connected ? 'on' : ''}`} />
@@ -388,28 +428,48 @@ export const MobileHUD: React.FC = () => {
             )}
           </button>
 
-          <button
-            type="button"
-            className="ac-nook-icon accent-mint"
-            onClick={() => setInviteOpen(true)}
-            aria-label="초대장 공유하기"
-            title="초대장 공유하기"
-          >
-            <Share2 size={15} />
-          </button>
-
-          <button
-            type="button"
-            className={`ac-nook-icon ${drawMode ? 'is-active' : ''}`}
-            onClick={() => {
-              sound.playUiTick(drawMode ? 480 : 720);
-              setDrawMode(!drawMode);
-            }}
-            aria-label="눈 바닥 그림 그리기"
-            title="눈 바닥 그림 그리기"
-          >
-            <Pencil size={15} />
-          </button>
+          {roomInfoOpen && (
+            <div className="snow-room-popover" role="dialog" aria-label="현재 입장 방 정보">
+              <div className="snow-room-pop-eyebrow">현재 접속 중인 마을</div>
+              <div className="snow-room-pop-title">
+                {mode === 'solo'
+                  ? '혼자 마을 산책'
+                  : mode === 'local'
+                    ? '같은 와이파이·핫스팟 방'
+                    : `오픈서버 · ${roomLabel || '1번 방'}`}
+              </div>
+              <p className="snow-room-pop-desc">
+                {mode === 'server'
+                  ? '초대장 링크로 들어온 친구는 정원이 여유 있는 한 지금 이 방으로 바로 합류해요.'
+                  : mode === 'local'
+                    ? '같은 와이파이·핫스팟 친구들과 실시간으로 함께 놀고 있어요.'
+                    : '내 기기에서 쾌적하게 혼자 즐기는 산책 모드예요.'}
+              </p>
+              <div className="snow-room-pop-actions">
+                <button
+                  type="button"
+                  className="snow-room-pop-btn primary"
+                  onClick={() => {
+                    setRoomInfoOpen(false);
+                    setInviteOpen(true);
+                  }}
+                >
+                  <Share2 size={13} />
+                  <span>친구 초대하기</span>
+                </button>
+                <button
+                  type="button"
+                  className="snow-room-pop-btn"
+                  onClick={() => {
+                    setRoomInfoOpen(false);
+                    openAboutPage();
+                  }}
+                >
+                  <span>소개·협업</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

@@ -45,10 +45,11 @@ export interface FenceSegment {
   rotY: number;
 }
 
-export const CAMPFIRE_POS = { x: 0, z: 0, radius: 1.3 };
+export const PLAZA_RADIUS = 10.5;
+export const CAMPFIRE_POS = { x: 0, z: 0, radius: 0 };
 
-// Sparkling Giant Winter Festival Christmas Tree tucked far in the northeast corner
-export const FESTIVAL_TREE_POS = { x: 74, z: -58, radius: 2.1 };
+// Grand Sparkling Winter Festival Christmas Tree right at the heart of the enlarged central tiled plaza!
+export const FESTIVAL_TREE_POS = { x: 0, z: 0, radius: 2.35 };
 
 // Expanded eastern frozen skating lake
 export const FROZEN_POND = {
@@ -81,7 +82,7 @@ export interface HighwayBillboardSpec {
   x: number;
   z: number;
   rotY: number;
-  kind?: 'ad' | 'leaderboard';
+  kind?: 'ad' | 'leaderboard' | 'stats' | 'birthday';
   theme?: AdArtworkTheme;
   badge: string;
   headline: string;
@@ -123,12 +124,12 @@ export interface SkyAdBlimpSpec {
   imageUrl?: string;
 }
 
-// 1 Giant Live Snowman TOP 5 LED Jumbotron + 3 Giant Perimeter Dynamic Activity Billboards!
+// 4 Giant Double-Sided Perimeter LED Billboards placed cleanly along the outer ring (r ≈ 72-76m)!
 export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
   {
     id: 'billboard-ranking',
-    x: 16.0,
-    z: -56.0,
+    x: 20.0,
+    z: -69.0,
     rotY: -0.28,
     kind: 'leaderboard',
     badge: 'LIVE RANKING',
@@ -141,26 +142,24 @@ export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
     textColor: '#ffffff',
   },
   {
-    id: 'billboard-nw',
-    x: -48.0,
-    z: -39.0,
-    rotY: 0.89,
-    kind: 'ad',
-    theme: 'igloo',
-    badge: 'IGLOO BUILDER',
-    headline: '내 맘대로 이글루 짓기',
-    subline: '큰 눈덩이 조각해 블록 쌓기 · 2층 사이 터치로 엇갈려 쌓아요!',
-    cta: '점프해서 지붕 위에도 올라가요 →',
-    bgFrom: '#123e54',
-    bgTo: '#23758c',
-    accent: '#7ce8ff',
+    id: 'billboard-birthday',
+    x: -58.0,
+    z: -48.0,
+    rotY: 0.88,
+    kind: 'birthday',
+    badge: 'HAPPY BIRTHDAY',
+    headline: '🎂 생일 축하 전광판',
+    subline: '이름·축하 멘트·직접 그린 그림을 대형 전광판에 바로 띄워보세요!',
+    cta: '전광판 눌러서 축하 메시지 신청하기 →',
+    bgFrom: '#451d5e',
+    bgTo: '#8f2d68',
+    accent: '#ffe06b',
     textColor: '#ffffff',
-    imageUrl: '/snowtown/ads/ad-igloo.jpg',
   },
   {
     id: 'billboard-sw',
-    x: -46.0,
-    z: 44.0,
+    x: -55.0,
+    z: 53.0,
     rotY: 2.34,
     kind: 'ad',
     theme: 'snowball_fight',
@@ -175,32 +174,30 @@ export const HIGHWAY_BILLBOARDS: HighwayBillboardSpec[] = [
     imageUrl: '/snowtown/ads/ad-fight.jpg',
   },
   {
-    id: 'billboard-se',
-    x: 54.0,
-    z: 22.0,
+    id: 'billboard-stats',
+    x: 66.0,
+    z: 28.0,
     rotY: -1.94,
-    kind: 'ad',
-    theme: 'snow_draw',
-    badge: 'SNOW SKETCH',
-    headline: '눈밭에 손가락 그림판',
-    subline: '상단 연필 버튼 눌러 바로 낙서 · 6가지 파스텔 색으로 작품 완성!',
-    cta: '남쪽 순백 광장에서 그려보세요 →',
-    bgFrom: '#203266',
-    bgTo: '#4e4296',
-    accent: '#ffd866',
+    kind: 'stats',
+    badge: 'LIVE STATS',
+    headline: '스노우타운 실시간 기록',
+    subline: '전광판을 눌러 게임 소개 및 광고·협업 안내를 확인하세요!',
+    cta: '클릭해서 스노우타운 소개 보기 →',
+    bgFrom: '#0d223f',
+    bgTo: '#1b3f6e',
+    accent: '#6cf0c8',
     textColor: '#ffffff',
-    imageUrl: '/snowtown/ads/ad-draw.jpg',
   },
 ];
 
-// 4 Free-Floating Giant Festival Air Balloons soaring high & far across the winter sky (no tether cables!)
+// 4 Free-Floating Giant Festival Air Balloons soaring VERY HIGH across the winter sky (no tether cables!)
 export const SKY_AD_BALLOONS: SkyAdBalloonSpec[] = [
   {
     id: 'balloon-nw',
-    x: -44.0,
-    z: -66.0,
-    altitude: 31.0,
-    radius: 5.2,
+    x: -48.0,
+    z: -70.0,
+    altitude: 43.0,
+    radius: 5.8,
     mainColor: '#ff6b7d',
     stripeColor: '#fff7e8',
     accentColor: '#ffe06b',
@@ -212,10 +209,10 @@ export const SKY_AD_BALLOONS: SkyAdBalloonSpec[] = [
   },
   {
     id: 'balloon-ne',
-    x: 62.0,
-    z: -52.0,
-    altitude: 33.5,
-    radius: 5.4,
+    x: 66.0,
+    z: -56.0,
+    altitude: 46.0,
+    radius: 6.0,
     mainColor: '#2ba5df',
     stripeColor: '#e8f8ff',
     accentColor: '#84f0ff',
@@ -227,10 +224,10 @@ export const SKY_AD_BALLOONS: SkyAdBalloonSpec[] = [
   },
   {
     id: 'balloon-se',
-    x: 58.0,
-    z: 58.0,
-    altitude: 32.0,
-    radius: 5.2,
+    x: 62.0,
+    z: 62.0,
+    altitude: 44.5,
+    radius: 5.8,
     mainColor: '#29b385',
     stripeColor: '#f2fff9',
     accentColor: '#ffe57a',
@@ -242,10 +239,10 @@ export const SKY_AD_BALLOONS: SkyAdBalloonSpec[] = [
   },
   {
     id: 'balloon-sw',
-    x: -64.0,
-    z: 22.0,
-    altitude: 30.0,
-    radius: 5.1,
+    x: -68.0,
+    z: 24.0,
+    altitude: 42.0,
+    radius: 5.7,
     mainColor: '#7b5ce0',
     stripeColor: '#f5f0ff',
     accentColor: '#ff9ec2',
@@ -253,6 +250,44 @@ export const SKY_AD_BALLOONS: SkyAdBalloonSpec[] = [
     headline: '눈밭 대형 도화지',
     subline: '손가락으로 하트·글씨 쓱쓱!',
     theme: 'snow_canvas',
+    imageUrl: '/snowtown/ads/balloon-draw.jpg',
+  },
+];
+
+// 2 Sleek Tall Vertical Double-Sided LED Ad Towers along the winter festival promenade!
+export interface VerticalAdTowerSpec {
+  id: string;
+  x: number;
+  z: number;
+  rotY: number;
+  badge: string;
+  headline: string;
+  subline: string;
+  accent: string;
+  imageUrl: string;
+}
+
+export const VERTICAL_AD_TOWERS: VerticalAdTowerSpec[] = [
+  {
+    id: 'vtower-west',
+    x: -68.0,
+    z: -4.0,
+    rotY: 1.52,
+    badge: 'IGLOO BUILDER',
+    headline: '협동 이글루 마을',
+    subline: '큰 눈덩이 조각해 1층부터 2층 엇갈려 쌓고 지붕 위로 점프!',
+    accent: '#7ce8ff',
+    imageUrl: '/snowtown/ads/balloon-igloo.jpg',
+  },
+  {
+    id: 'vtower-south',
+    x: 16.0,
+    z: 68.0,
+    rotY: -2.88,
+    badge: 'SNOW CANVAS',
+    headline: '눈밭 대형 손가락 그림판',
+    subline: '상단 연필 버튼 눌러 6가지 파스텔 컬러로 눈밭에 작품 완성!',
+    accent: '#ffe06b',
     imageUrl: '/snowtown/ads/balloon-draw.jpg',
   },
 ];
@@ -319,16 +354,16 @@ export const ROCKS: RockObstacle[] = [
 ];
 
 export const LAMP_POSTS: LampPost[] = [
-  { id: 'l1', x: -4.8, z: 4.8 },
-  { id: 'l2', x: 4.8, z: -4.8 },
-  { id: 'l3', x: 4.8, z: 4.8 },
-  { id: 'l4', x: -4.8, z: -4.8 },
-  { id: 'l5', x: -12.5, z: 1.8 },
-  { id: 'l6', x: -22.0, z: -1.5 },
-  { id: 'l7', x: -8.5, z: -18.5 },
-  { id: 'l8', x: 11.8, z: -11.5 },
-  { id: 'l9', x: 18.0, z: 10.5 },
-  { id: 'l10', x: 1.5, z: 16.5 },
+  { id: 'l1', x: -7.8, z: 7.8 },
+  { id: 'l2', x: 7.8, z: -7.8 },
+  { id: 'l3', x: 7.8, z: 7.8 },
+  { id: 'l4', x: -7.8, z: -7.8 },
+  { id: 'l5', x: -14.5, z: 1.8 },
+  { id: 'l6', x: -23.0, z: -1.5 },
+  { id: 'l7', x: -9.5, z: -18.5 },
+  { id: 'l8', x: 13.8, z: -12.5 },
+  { id: 'l9', x: 18.0, z: 12.5 },
+  { id: 'l10', x: 1.5, z: 18.5 },
 ];
 
 export const FENCES: FenceSegment[] = [
@@ -403,28 +438,28 @@ export const SNOW_DRIFTS: SnowDrift[] = [
 // Curving Animal Crossing stepping stone paths radiating to all districts
 export const STONE_STONES: Array<{ x: number; z: number; r: number }> = (() => {
   const stones: Array<{ x: number; z: number; r: number }> = [];
-  // West path toward Cocoa Workshop cottage
-  for (let i = 0; i < 12; i++) {
-    stones.push({ x: -5.8 - i * 1.55, z: Math.sin(i * 0.45) * 1.1, r: 0.56 });
-  }
-  // North path toward Snow Bunny cottage
+  // West path radiating outward from enlarged 10.5m plaza
   for (let i = 0; i < 10; i++) {
-    stones.push({ x: -2.2 - i * 0.72, z: -6.2 - i * 1.45, r: 0.54 });
+    stones.push({ x: -11.6 - i * 1.55, z: Math.sin(i * 0.45) * 1.1, r: 0.56 });
+  }
+  // North path
+  for (let i = 0; i < 8; i++) {
+    stones.push({ x: -3.2 - i * 0.72, z: -11.4 - i * 1.45, r: 0.54 });
   }
   // South path into the giant South Snow Meadow
-  for (let i = 0; i < 9; i++) {
-    stones.push({ x: Math.sin(i * 0.55) * 0.9, z: 6.0 + i * 1.55, r: 0.54 });
+  for (let i = 0; i < 8; i++) {
+    stones.push({ x: Math.sin(i * 0.55) * 0.9, z: 11.5 + i * 1.55, r: 0.54 });
   }
-  // Southeast path toward Snowman Lab cottage
-  for (let i = 0; i < 10; i++) {
-    stones.push({ x: 5.5 + i * 1.4, z: 4.0 + i * 0.85, r: 0.52 });
+  // Southeast path
+  for (let i = 0; i < 8; i++) {
+    stones.push({ x: 9.2 + i * 1.4, z: 7.4 + i * 0.85, r: 0.52 });
   }
   return stones;
 })();
 
 export function getSurfaceType(x: number, z: number): 'ice' | 'stone' | 'snow' {
-  // Plaza cobblestone center (radius 5.2m)
-  if (x * x + z * z < 5.1 * 5.1) return 'stone';
+  // Enlarged cobblestone town plaza center (radius 10.5m — no snowball crafting on plaza tiles!)
+  if (x * x + z * z < PLAZA_RADIUS * PLAZA_RADIUS) return 'stone';
 
   // Main Frozen Lake
   if ((x - FROZEN_POND.x) ** 2 + (z - FROZEN_POND.z) ** 2 < (FROZEN_POND.radius - 0.15) ** 2) {

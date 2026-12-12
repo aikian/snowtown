@@ -1,17 +1,40 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { GameProvider, useGame } from './store/useGameStore';
 import { GameScene } from './components/scene/GameScene';
 import { LobbyOverlay } from './components/ui/LobbyOverlay';
 import { MobileHUD } from './components/ui/MobileHUD';
 import { InstallAppBanner } from './components/ui/InstallAppBanner';
+import { AdPopupModal } from './components/ui/AdPopupModal';
+import { BirthdayModal } from './components/ui/BirthdayModal';
+import { AboutPage } from './components/ui/AboutPage';
+import { sound } from './utils/sound';
 
 const SnowPartyApp: React.FC = () => {
-  const { joined } = useGame();
+  const { joined, aboutOpen } = useGame();
+
+  // Unlock Christmas BGM & winter audio seamlessly on the very first touch/click/key
+  useEffect(() => {
+    const wakeAudio = () => {
+      sound.unlock();
+    };
+    window.addEventListener('pointerdown', wakeAudio, { passive: true });
+    window.addEventListener('touchstart', wakeAudio, { passive: true });
+    window.addEventListener('keydown', wakeAudio, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', wakeAudio);
+      window.removeEventListener('touchstart', wakeAudio);
+      window.removeEventListener('keydown', wakeAudio);
+    };
+  }, []);
+
   return (
     <div className="app-shell">
       <GameScene />
       {joined ? <MobileHUD /> : <LobbyOverlay />}
-      <InstallAppBanner />
+      <AdPopupModal />
+      <BirthdayModal />
+      <AboutPage />
+      {!aboutOpen && <InstallAppBanner />}
     </div>
   );
 };

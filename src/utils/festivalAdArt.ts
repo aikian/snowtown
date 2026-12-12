@@ -592,7 +592,7 @@ export function renderHighwayAdCanvas(
   ctx.strokeRect(18, 18, 988, 476);
 
   // Badge pill
-  ctx.font = 'bold 26px "Jua", "Noto Sans KR", sans-serif';
+  ctx.font = 'bold 26px "Outfit", "IBM Plex Sans KR", sans-serif';
   const badgeW = Math.max(200, ctx.measureText(spec.badge).width + 48);
   ctx.fillStyle = spec.accent;
   ctx.beginPath();
@@ -605,12 +605,12 @@ export function renderHighwayAdCanvas(
 
   // Bold game-poster headline
   ctx.fillStyle = spec.textColor;
-  ctx.font = 'bold 68px "Jua", "Noto Sans KR", sans-serif';
+  ctx.font = 'bold 68px "Outfit", "IBM Plex Sans KR", sans-serif';
   ctx.fillText(spec.headline, 48, 186);
 
   // Subline (split neatly onto 2 lines if long)
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
-  ctx.font = '600 32px "Jua", "Noto Sans KR", sans-serif';
+  ctx.font = '600 32px "Outfit", "IBM Plex Sans KR", sans-serif';
   const parts = spec.subline.split(' · ');
   if (parts.length >= 2) {
     ctx.fillText(parts[0], 48, 266);
@@ -620,7 +620,7 @@ export function renderHighwayAdCanvas(
   }
 
   // Vivid CTA chip
-  ctx.font = 'bold 30px "Jua", "Noto Sans KR", sans-serif';
+  ctx.font = 'bold 30px "Outfit", "IBM Plex Sans KR", sans-serif';
   const ctaW = Math.max(280, ctx.measureText(spec.cta).width + 58);
   ctx.fillStyle = 'rgba(255,255,255,0.18)';
   ctx.beginPath();
@@ -754,21 +754,21 @@ export function renderBalloonBannerCanvas(
   ctx.roundRect(106, 54, 300, 48, 24);
   ctx.fill();
   ctx.fillStyle = '#122036';
-  ctx.font = 'bold 26px "Jua", "Noto Sans KR", sans-serif';
+  ctx.font = 'bold 26px "Outfit", "IBM Plex Sans KR", sans-serif';
   ctx.fillText(spec.badge, 256, 79);
 
   // Big vertical poster title
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 58px "Jua", "Noto Sans KR", sans-serif';
+  ctx.font = 'bold 58px "Outfit", "IBM Plex Sans KR", sans-serif';
   ctx.fillText(spec.headline, 256, 172);
 
   // Bottom callout
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 30px "Jua", "Noto Sans KR", sans-serif';
+  ctx.font = 'bold 30px "Outfit", "IBM Plex Sans KR", sans-serif';
   ctx.fillText(spec.subline, 256, 650);
 
   ctx.fillStyle = spec.accentColor;
-  ctx.font = 'bold 26px "Jua", "Noto Sans KR", sans-serif';
+  ctx.font = 'bold 26px "Outfit", "IBM Plex Sans KR", sans-serif';
   ctx.fillText('SNOWTOWN · 24H', 256, 704);
 }
 
@@ -803,10 +803,10 @@ export function renderSkyBlimpBannerCanvas(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = spec.accent;
-  ctx.font = 'bold 62px "Jua", "Noto Sans KR", sans-serif';
+  ctx.font = 'bold 62px "Outfit", "IBM Plex Sans KR", sans-serif';
   ctx.fillText(spec.headline, 512, 100);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 34px "Jua", "Noto Sans KR", sans-serif';
+  ctx.font = 'bold 34px "Outfit", "IBM Plex Sans KR", sans-serif';
   ctx.fillText(spec.subline, 512, 178);
 }

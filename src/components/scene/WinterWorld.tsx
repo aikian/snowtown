@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { TimeOfDay, SnowmanState } from '../../types/game';
+import { BirthdayMessage, GlobalStats, TimeOfDay, SnowmanState } from '../../types/game';
 import { useGame } from '../../store/useGameStore';
+import { formatKoreanPlayTime, formatKoreanVisits } from '../../utils/formatStats';
 import {
-  CAMPFIRE_POS,
   FENCES,
   FESTIVAL_TREE_POS,
   FROZEN_POND,
@@ -12,6 +12,7 @@ import {
   HighwayBillboardSpec,
   ISLAND_RADIUS,
   LAMP_POSTS,
+  PLAZA_RADIUS,
   ROCKS,
   SKY_AD_BALLOONS,
   SKY_AD_BLIMP,
@@ -22,6 +23,8 @@ import {
   SNOW_LANTERNS,
   STONE_STONES,
   TREES,
+  VERTICAL_AD_TOWERS,
+  VerticalAdTowerSpec,
   WINTER_BUSHES,
 } from '../../utils/worldData';
 import { getProceduralTextures } from '../../utils/proceduralTextures';
@@ -525,88 +528,6 @@ const FallingSnow: React.FC = () => {
   );
 };
 
-const CozyCampfire: React.FC<{ lampGlow: number }> = ({ lampGlow }) => {
-  const flame1Ref = useRef<THREE.Mesh>(null);
-  const flame2Ref = useRef<THREE.Mesh>(null);
-  const lightRef = useRef<THREE.PointLight>(null);
-
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime;
-    if (flame1Ref.current) {
-      flame1Ref.current.scale.y = 1 + Math.sin(t * 9) * 0.18;
-      flame1Ref.current.rotation.y = t * 1.4;
-    }
-    if (flame2Ref.current) {
-      flame2Ref.current.scale.y = 1 + Math.cos(t * 11) * 0.22;
-      flame2Ref.current.rotation.y = -t * 1.8;
-    }
-    if (lightRef.current) {
-      lightRef.current.intensity = 2.0 + lampGlow * 3.0 + Math.sin(t * 10) * 0.45;
-    }
-  });
-
-  const stones = useMemo(
-    () =>
-      Array.from({ length: 12 }, (_, i) => {
-        const a = (i / 12) * Math.PI * 2;
-        return { x: Math.cos(a) * 0.94, z: Math.sin(a) * 0.94, s: 0.22 + (i % 3) * 0.04 };
-      }),
-    []
-  );
-
-  return (
-    <group position={[CAMPFIRE_POS.x, 0, CAMPFIRE_POS.z]}>
-      {stones.map((s, idx) => (
-        <mesh key={idx} position={[s.x, s.s * 0.55, s.z]} castShadow receiveShadow>
-          <dodecahedronGeometry args={[s.s, 0]} />
-          <meshStandardMaterial color="#9aa4b2" roughness={0.9} />
-        </mesh>
-      ))}
-      <mesh position={[0, 0.16, 0]} rotation={[0.15, 0.4, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.11, 0.13, 1.15, 8]} />
-        <meshStandardMaterial color="#7b5239" roughness={0.9} />
-      </mesh>
-      <mesh position={[0, 0.18, 0]} rotation={[-0.15, -0.8, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[0.11, 0.13, 1.15, 8]} />
-        <meshStandardMaterial color="#6b442e" roughness={0.9} />
-      </mesh>
-      <mesh ref={flame1Ref} position={[0, 0.56, 0]}>
-        <coneGeometry args={[0.38, 0.88, 7]} />
-        <meshBasicMaterial color="#ff8533" />
-      </mesh>
-      <mesh ref={flame2Ref} position={[0.04, 0.46, -0.02]}>
-        <coneGeometry args={[0.24, 0.6, 6]} />
-        <meshBasicMaterial color="#ffe169" />
-      </mesh>
-      <pointLight
-        ref={lightRef}
-        position={[0, 1.35, 0]}
-        color="#ffaa55"
-        intensity={2.2 + lampGlow * 2.8}
-        distance={18}
-        decay={1.8}
-      />
-
-      {/* Four cozy curved log benches around the campfire */}
-      {[0, 1, 2, 3].map((idx) => {
-        const a = (idx / 4) * Math.PI * 2 + Math.PI / 4;
-        return (
-          <mesh
-            key={idx}
-            position={[Math.cos(a) * 2.55, 0.24, Math.sin(a) * 2.55]}
-            rotation={[0, -a, Math.PI / 2]}
-            castShadow
-            receiveShadow
-          >
-            <cylinderGeometry args={[0.24, 0.25, 1.55, 10]} />
-            <meshStandardMaterial color="#8d5e3c" roughness={0.9} />
-          </mesh>
-        );
-      })}
-    </group>
-  );
-};
-
 // Gently Swaying Animal Crossing Snowy Pine & Cedar Trees
 const SnowyTree: React.FC<{ x: number; z: number; scale: number; variant: 'pine' | 'cedar' }> = ({
   x,
@@ -806,26 +727,192 @@ function getSnowmanHeightM(sm: SnowmanState): number {
   return bottomR * 1.72 + topR * 1.72;
 }
 
-// Giant Highway-Style LED Billboard (supports both live Snowman TOP 5 Scoreboard & customizable AD banners!)
+// Draw cute festive preset art on the right side of the Birthday Billboard
+function drawBirthdayPresetArt(ctx: CanvasRenderingContext2D, preset: string, cx: number, cy: number) {
+  ctx.save();
+  // Soft radial party glow
+  const glow = ctx.createRadialGradient(cx, cy, 12, cx, cy, 130);
+  glow.addColorStop(0, 'rgba(255, 232, 130, 0.45)');
+  glow.addColorStop(1, 'rgba(255, 232, 130, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 130, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (preset === 'snowman') {
+    // Festive snowman with party hat
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx, cy + 44, 54, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy - 22, 38, 0, Math.PI * 2);
+    ctx.fill();
+    // Scarf
+    ctx.fillStyle = '#ff5e78';
+    ctx.beginPath();
+    ctx.roundRect(cx - 34, cy + 4, 68, 16, 8);
+    ctx.fill();
+    // Carrot nose & eyes
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(cx - 12, cy - 28, 5, 0, Math.PI * 2);
+    ctx.arc(cx + 12, cy - 28, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ff8a3d';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 22);
+    ctx.lineTo(cx + 26, cy - 16);
+    ctx.lineTo(cx, cy - 12);
+    ctx.closePath();
+    ctx.fill();
+    // Party cone hat
+    ctx.fillStyle = '#ffd859';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 102);
+    ctx.lineTo(cx - 28, cy - 52);
+    ctx.lineTo(cx + 28, cy - 52);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ff5e78';
+    ctx.beginPath();
+    ctx.arc(cx, cy - 104, 10, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (preset === 'fireworks') {
+    const bursts = [
+      { x: cx - 38, y: cy - 34, r: 52, c: '#ffe066' },
+      { x: cx + 44, y: cy - 12, r: 46, c: '#ff7eb6' },
+      { x: cx - 8, y: cy + 42, r: 38, c: '#7ce8ff' },
+    ];
+    for (const b of bursts) {
+      ctx.strokeStyle = b.c;
+      ctx.lineWidth = 5;
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(b.x + Math.cos(a) * 12, b.y + Math.sin(a) * 12);
+        ctx.lineTo(b.x + Math.cos(a) * b.r, b.y + Math.sin(a) * b.r);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (preset === 'gift') {
+    // Festive wrapped gift box with big bow
+    ctx.fillStyle = '#ff6b8b';
+    ctx.beginPath();
+    ctx.roundRect(cx - 64, cy - 16, 128, 96, 16);
+    ctx.fill();
+    ctx.fillStyle = '#ff85a1';
+    ctx.beginPath();
+    ctx.roundRect(cx - 72, cy - 42, 144, 34, 12);
+    ctx.fill();
+    ctx.fillStyle = '#ffe066';
+    ctx.fillRect(cx - 14, cy - 42, 28, 122);
+    ctx.fillRect(cx - 64, cy + 20, 128, 22);
+    // Bow loops
+    ctx.strokeStyle = '#ffe066';
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.ellipse(cx - 24, cy - 58, 24, 16, -0.35, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(cx + 24, cy - 58, 24, 16, 0.35, 0, Math.PI * 2);
+    ctx.stroke();
+  } else {
+    // Default 'cake': 2-tier strawberry birthday cake with glowing candles!
+    ctx.fillStyle = '#fff3e2';
+    ctx.beginPath();
+    ctx.roundRect(cx - 74, cy + 16, 148, 66, 16);
+    ctx.fill();
+    ctx.fillStyle = '#ff82a9';
+    ctx.beginPath();
+    ctx.roundRect(cx - 74, cy + 16, 148, 22, 12);
+    ctx.fill();
+    ctx.fillStyle = '#fff9f0';
+    ctx.beginPath();
+    ctx.roundRect(cx - 50, cy - 30, 100, 48, 14);
+    ctx.fill();
+    ctx.fillStyle = '#ff5e8a';
+    ctx.beginPath();
+    ctx.roundRect(cx - 50, cy - 30, 100, 18, 10);
+    ctx.fill();
+    // 3 Glowing Candles
+    [-26, 0, 26].forEach((ox, idx) => {
+      ctx.fillStyle = idx === 1 ? '#7ce8ff' : '#ffe066';
+      ctx.fillRect(cx + ox - 5, cy - 66, 10, 36);
+      ctx.fillStyle = '#ff9f1c';
+      ctx.beginPath();
+      ctx.ellipse(cx + ox, cy - 78, 7, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff6b8';
+      ctx.beginPath();
+      ctx.ellipse(cx + ox, cy - 76, 3.5, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+  ctx.restore();
+}
+
+// Giant Double-Sided High-Res LED Billboard (Live TOP 5, Live Stats, 6s Birthday Board & HD Ad Banners!)
 const HighwayBillboard: React.FC<{
   spec: HighwayBillboardSpec;
   lampGlow: number;
   snowmen: SnowmanState[];
-}> = ({ spec, lampGlow, snowmen }) => {
+  globalStats: GlobalStats;
+  birthdays: BirthdayMessage[];
+  featuredBirthdayId: string | null;
+  joined: boolean;
+}> = ({ spec, lampGlow, snowmen, globalStats, birthdays, featuredBirthdayId, joined }) => {
+  const { gl } = useThree();
+  const [liveTick, setLiveTick] = useState(0);
+  const [bdayIdx, setBdayIdx] = useState(0);
+
+  useEffect(() => {
+    if (spec.kind !== 'stats') return;
+    const t = window.setInterval(() => setLiveTick((v) => v + 1), 1000);
+    return () => window.clearInterval(t);
+  }, [spec.kind]);
+
+  // Jump immediately to shared ?bday=<id> slide if present!
+  useEffect(() => {
+    if (spec.kind !== 'birthday' || !featuredBirthdayId || birthdays.length === 0) return;
+    const foundIdx = birthdays.findIndex((b) => b.id === featuredBirthdayId);
+    if (foundIdx >= 0) setBdayIdx(foundIdx);
+  }, [spec.kind, featuredBirthdayId, birthdays]);
+
+  // 6-second auto-rotation across all approved birthday messages!
+  useEffect(() => {
+    if (spec.kind !== 'birthday' || birthdays.length <= 1) return;
+    const t = window.setInterval(() => {
+      setBdayIdx((prev) => (prev + 1) % birthdays.length);
+    }, 6000);
+    return () => window.clearInterval(t);
+  }, [spec.kind, birthdays.length]);
+
   const adTexture = useMemo(() => {
     const canvas = document.createElement('canvas');
-    canvas.width = 1024;
-    canvas.height = 512;
+    canvas.width = 1536;
+    canvas.height = 768;
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
+    tex.anisotropy = Math.min(16, gl.capabilities.getMaxAnisotropy());
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
     return tex;
-  }, []);
+  }, [gl]);
 
   useEffect(() => {
     const canvas = adTexture.image as HTMLCanvasElement;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+
+    ctx.save();
+    ctx.setTransform(1.5, 0, 0, 1.5, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
 
     // Rich diagonal gradient backdrop
     const grad = ctx.createLinearGradient(0, 0, 1024, 512);
@@ -875,13 +962,13 @@ const HighwayBillboard: React.FC<{
       ctx.roundRect(62, 54, 114, 42, 21);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 24px "Jua", "Noto Sans KR", sans-serif';
+      ctx.font = 'bold 24px "Outfit", "IBM Plex Sans KR", sans-serif';
       ctx.textBaseline = 'middle';
       ctx.fillText('● LIVE', 79, 76);
 
       // Title
       ctx.fillStyle = '#ffe173';
-      ctx.font = 'bold 46px "Jua", "Noto Sans KR", sans-serif';
+      ctx.font = 'bold 46px "Outfit", "IBM Plex Sans KR", sans-serif';
       ctx.fillText('실시간 눈사람 크기 TOP 5', 196, 77);
 
       // 5 Scoreboard Rows
@@ -901,35 +988,273 @@ const HighwayBillboard: React.FC<{
         ctx.arc(84, y + 28, 20, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = i < 3 ? '#1a2436' : '#ffffff';
-        ctx.font = 'bold 26px "Jua", sans-serif';
+        ctx.font = 'bold 26px "Outfit", "IBM Plex Sans KR", sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(String(i + 1), 84, y + 29);
 
         // Name
         ctx.textAlign = 'left';
         ctx.fillStyle = row ? '#ffffff' : 'rgba(255, 255, 255, 0.36)';
-        ctx.font = row ? 'bold 34px "Jua", "Noto Sans KR", sans-serif' : '28px "Jua", "Noto Sans KR", sans-serif';
+        ctx.font = row ? 'bold 34px "Outfit", "IBM Plex Sans KR", sans-serif' : '28px "Outfit", "IBM Plex Sans KR", sans-serif';
         ctx.fillText(row ? row.name : '눈을 굴려 랭킹에 도전해보세요!', 126, y + 29);
 
         // Stars + Height (right-aligned)
         ctx.textAlign = 'right';
         if (row) {
           ctx.fillStyle = '#ffe173';
-          ctx.font = 'bold 28px "Jua", sans-serif';
+          ctx.font = 'bold 28px "Outfit", "IBM Plex Sans KR", sans-serif';
           ctx.fillText(row.stars, 780, y + 29);
 
           ctx.fillStyle = '#6cf0c8';
-          ctx.font = 'bold 38px "Jua", monospace';
+          ctx.font = 'bold 38px "Outfit", "IBM Plex Sans KR", monospace';
           ctx.fillText(`${row.heightM.toFixed(2)}m`, 956, y + 29);
         } else {
           ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-          ctx.font = 'bold 30px "Jua", monospace';
+          ctx.font = 'bold 30px "Outfit", "IBM Plex Sans KR", monospace';
           ctx.fillText('—', 956, y + 29);
         }
         ctx.textAlign = 'left';
       }
 
       adTexture.needsUpdate = true;
+      ctx.restore();
+      return;
+    }
+
+    if (spec.kind === 'stats') {
+      // LIVE 3D LED CUMULATIVE VISITORS & CUMULATIVE PLAY TIME SCOREBOARD!
+      const extraSec = joined
+        ? Math.max(0, Math.min(3600, Math.floor((Date.now() - (globalStats.updatedAt || Date.now())) / 1000)))
+        : 0;
+      const totalVisits = Math.max(globalStats.totalVisits, joined ? 1 : 0);
+      const totalPlaySec = globalStats.totalPlaySeconds + extraSec;
+
+      // Top LED header bar
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.beginPath();
+      ctx.roundRect(42, 34, 940, 82, 22);
+      ctx.fill();
+
+      // Blinking LIVE badge
+      ctx.fillStyle = liveTick % 2 === 0 ? '#36d39e' : '#58f0bc';
+      ctx.beginPath();
+      ctx.roundRect(58, 52, 162, 46, 23);
+      ctx.fill();
+      ctx.fillStyle = '#08251c';
+      ctx.font = 'bold 26px "Outfit", "IBM Plex Sans KR", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('● LIVE', 139, 76);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 42px "Outfit", "IBM Plex Sans KR", sans-serif';
+      ctx.fillText('스노우타운 실시간 누적 기록', 240, 77);
+
+      // Two large frosted glass metric panels
+      const cardY = 140;
+      const cardH = 248;
+
+      // Left Card: 누적 방문자 수
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
+      ctx.beginPath();
+      ctx.roundRect(46, cardY, 444, cardH, 26);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(124, 232, 255, 0.45)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = '#8ee4ff';
+      ctx.font = 'bold 30px "Outfit", "IBM Plex Sans KR", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('👥 누적 방문자 수', 268, cardY + 62);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 78px "Outfit", "IBM Plex Sans KR", monospace';
+      ctx.fillText(formatKoreanVisits(totalVisits), 268, cardY + 158);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.68)';
+      ctx.font = '22px "Noto Sans KR", sans-serif';
+      ctx.fillText('함께 겨울을 즐긴 모험가들', 268, cardY + 216);
+
+      // Right Card: 누적 플레이 시간
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
+      ctx.beginPath();
+      ctx.roundRect(534, cardY, 444, cardH, 26);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(108, 240, 200, 0.5)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = '#7bf5ce';
+      ctx.font = 'bold 30px "Outfit", "IBM Plex Sans KR", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('⏱️ 누적 플레이 시간', 756, cardY + 62);
+
+      const timeStr = formatKoreanPlayTime(totalPlaySec);
+      ctx.fillStyle = '#ffe57a';
+      ctx.font = timeStr.length > 12 ? 'bold 46px "Outfit", "IBM Plex Sans KR", monospace' : 'bold 58px "Outfit", "IBM Plex Sans KR", monospace';
+      ctx.fillText(timeStr, 756, cardY + 158);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.68)';
+      ctx.font = '22px "Noto Sans KR", sans-serif';
+      ctx.fillText('지금 이 순간에도 실시간 기록 중', 756, cardY + 216);
+
+      // Bottom interactive CTA strip
+      ctx.fillStyle = 'rgba(108, 240, 200, 0.2)';
+      ctx.beginPath();
+      ctx.roundRect(46, 412, 932, 60, 18);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 26px "Outfit", "IBM Plex Sans KR", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('👆 전광판을 누르면 스노우타운 소개 & 협업 문의(contact.uxostd.com)로 이동해요!', 512, 443);
+
+      adTexture.needsUpdate = true;
+      ctx.restore();
+      return;
+    }
+
+    if (spec.kind === 'birthday') {
+      // 6-SECOND AUTO-ROTATING BIRTHDAY CELEBRATION LED BILLBOARD!
+      const list = birthdays;
+      const active = list.length > 0 ? list[bdayIdx % list.length] : null;
+      const preset = active?.bgPreset || 'cake';
+
+      const presetThemes: Record<string, [string, string]> = {
+        cake: ['#4c1d69', '#a62c6c'],
+        snowman: ['#143866', '#2a7da6'],
+        fireworks: ['#151b47', '#4e2778'],
+        gift: ['#6e1f45', '#c44b5e'],
+      };
+      const [c1, c2] = presetThemes[preset] || presetThemes.cake;
+      const bgGrad = ctx.createLinearGradient(0, 0, 1024, 512);
+      bgGrad.addColorStop(0, c1);
+      bgGrad.addColorStop(1, c2);
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, 1024, 512);
+
+      // Confetti sparkles
+      const confettiCols = ['#ffe066', '#7ce8ff', '#ff85b3', '#8bf5c8', '#ffffff'];
+      for (let i = 0; i < 34; i++) {
+        ctx.fillStyle = confettiCols[i % confettiCols.length];
+        ctx.globalAlpha = 0.25 + (i % 3) * 0.18;
+        const cx = ((i * 173 + 61) % 980) + 22;
+        const cy = ((i * 97 + 43) % 440) + 28;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4 + (i % 4) * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.strokeStyle = 'rgba(255, 224, 102, 0.55)';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(18, 18, 988, 476);
+
+      // Top badge bar
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.beginPath();
+      ctx.roundRect(42, 34, 940, 74, 20);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath();
+      ctx.roundRect(56, 48, 220, 46, 23);
+      ctx.fill();
+      ctx.fillStyle = '#3b154d';
+      ctx.font = 'bold 25px "Outfit", "IBM Plex Sans KR", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🎂 HAPPY BIRTHDAY', 166, 72);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = 'rgba(255,255,255,0.88)';
+      ctx.font = 'bold 24px "Outfit", "IBM Plex Sans KR", sans-serif';
+      const slideText =
+        list.length > 0
+          ? `${(bdayIdx % list.length) + 1} / ${list.length} · 6초마다 전환`
+          : '지금 첫 축하 주인공이 되어보세요!';
+      ctx.fillText(slideText, 956, 72);
+
+      // Left side: Message + Recipient + Sender
+      ctx.textAlign = 'left';
+      if (active) {
+        ctx.fillStyle = '#ffe57a';
+        ctx.font = 'bold 30px "Outfit", "IBM Plex Sans KR", sans-serif';
+        ctx.fillText(`TO. ${active.recipient}`, 54, 154);
+
+        // Wrap long celebration message gracefully across up to 2 lines
+        const msg = active.message;
+        ctx.fillStyle = '#ffffff';
+        const fontSize = msg.length > 18 ? 44 : 56;
+        ctx.font = `bold ${fontSize}px "Outfit", "IBM Plex Sans KR", sans-serif`;
+        const maxW = 560;
+        if (ctx.measureText(msg).width <= maxW) {
+          ctx.fillText(msg, 54, 236);
+        } else {
+          const mid = Math.ceil(msg.length / 2);
+          ctx.fillText(msg.slice(0, mid), 54, 214);
+          ctx.fillText(msg.slice(mid), 54, 276);
+        }
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+        ctx.font = 'bold 26px "Outfit", "IBM Plex Sans KR", sans-serif';
+        ctx.fillText(`FROM. ${active.sender || '익명의 친구'}`, 54, 344);
+      } else {
+        ctx.fillStyle = '#ffe57a';
+        ctx.font = 'bold 30px "Outfit", "IBM Plex Sans KR", sans-serif';
+        ctx.fillText('SNOWTOWN BIRTHDAY BOARD', 54, 154);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 48px "Outfit", "IBM Plex Sans KR", sans-serif';
+        ctx.fillText('소중한 친구의 생일을', 54, 224);
+        ctx.fillText('대형 전광판에 띄워보세요! 🎉', 54, 286);
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+        ctx.font = '24px "Noto Sans KR", sans-serif';
+        ctx.fillText('기본 일러스트 선택 · 직접 그림 그리기 · 바로 공유까지!', 54, 346);
+      }
+
+      // Right visual frame: Custom Drawing OR Festive Preset Art!
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.beginPath();
+      ctx.roundRect(646, 130, 326, 252, 24);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Bottom interactive CTA strip
+      ctx.fillStyle = 'rgba(255, 224, 102, 0.24)';
+      ctx.beginPath();
+      ctx.roundRect(46, 410, 932, 62, 18);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 27px "Outfit", "IBM Plex Sans KR", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('👆 전광판을 누르면 생일 축하 신청 · 그림 그리기 · 공유 링크 바로 생성!', 512, 442);
+
+      if (active?.drawingDataUrl) {
+        const drawImg = new Image();
+        drawImg.onload = () => {
+          ctx.save();
+          ctx.setTransform(1.5, 0, 0, 1.5, 0, 0);
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.roundRect(654, 138, 310, 236, 18);
+          ctx.fill();
+          ctx.clip();
+          ctx.drawImage(drawImg, 654, 138, 310, 236);
+          ctx.restore();
+          adTexture.needsUpdate = true;
+        };
+        drawImg.src = active.drawingDataUrl;
+      } else {
+        drawBirthdayPresetArt(ctx, preset, 809, 258);
+      }
+
+      adTexture.needsUpdate = true;
+      ctx.restore();
       return;
     }
 
@@ -937,53 +1262,78 @@ const HighwayBillboard: React.FC<{
     renderHighwayAdCanvas(ctx, spec);
 
     adTexture.needsUpdate = true;
+    ctx.restore();
 
     if (spec.imageUrl) {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
-        ctx.drawImage(img, 0, 0, 1024, 512);
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, 1536, 768);
+        ctx.restore();
         adTexture.needsUpdate = true;
       };
       img.src = spec.imageUrl;
     }
-  }, [adTexture, snowmen, spec]);
+  }, [adTexture, snowmen, spec, globalStats, birthdays, bdayIdx, joined, liveTick]);
 
   useEffect(() => () => adTexture.dispose(), [adTexture]);
 
   const screenEmissive = 0.34 + lampGlow * 0.68;
+  const adClickPayload = useMemo(
+    () => ({
+      id: spec.id,
+      source: 'billboard' as const,
+      kind: spec.kind,
+      badge: spec.badge,
+      headline: spec.headline,
+      subline: spec.subline,
+      cta: spec.cta,
+      imageUrl: spec.imageUrl || '/snowtown/og-snowtown.png',
+      accent: spec.accent,
+    }),
+    [spec]
+  );
 
   return (
-    <group position={[spec.x, 0, spec.z]} rotation={[0, spec.rotY, 0]} scale={1.68}>
-      {/* Concrete highway foundation & snow skirt (aligned under rear monopole) */}
-      <mesh position={[0, 0.35, -0.32]} castShadow receiveShadow>
+    <group
+      position={[spec.x, 0, spec.z]}
+      rotation={[0, spec.rotY, 0]}
+      scale={1.68}
+      userData={{ adClick: adClickPayload }}
+    >
+      {/* Concrete highway foundation & snow skirt centered cleanly beneath double-sided cabinet */}
+      <mesh position={[0, 0.35, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[0.78, 0.92, 0.7, 12]} />
         <meshStandardMaterial color="#9aa3ad" roughness={0.92} />
       </mesh>
-      <mesh position={[0, 0.72, -0.32]}>
+      <mesh position={[0, 0.72, 0]}>
         <cylinderGeometry args={[0.82, 0.84, 0.12, 12]} />
         <meshStandardMaterial color="#f8fcff" roughness={0.86} />
       </mesh>
 
-      {/* Heavy steel monopole tower seated cleanly behind the LED cabinet */}
-      <mesh position={[0, 2.65, -0.32]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.35, 0.44, 4.6, 14]} />
+      {/* Heavy steel monopole tower seated cleanly underneath the double-sided LED cabinet */}
+      <mesh position={[0, 2.25, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.35, 0.44, 4.4, 14]} />
         <meshStandardMaterial color="#4c5563" roughness={0.55} metalness={0.45} />
       </mesh>
-      {/* Steel crosshead T-beam behind cabinet */}
-      <mesh position={[0, 5.1, -0.36]} castShadow>
-        <boxGeometry args={[7.4, 0.42, 0.42]} />
+      {/* Steel crosshead T-beam right beneath the cabinet (never blocks front or back LED screen!) */}
+      <mesh position={[0, 4.32, 0]} castShadow>
+        <boxGeometry args={[7.4, 0.38, 0.48]} />
         <meshStandardMaterial color="#3c4452" roughness={0.55} metalness={0.45} />
       </mesh>
 
-      {/* Main Giant Billboard Steel Cabinet (8.6m x 4.4m) */}
+      {/* Main Giant Double-Sided Billboard Steel Cabinet (8.6m x 4.4m) */}
       <group position={[0, 6.65, 0]}>
         <mesh castShadow receiveShadow>
           <boxGeometry args={[8.6, 4.4, 0.48]} />
           <meshStandardMaterial color="#2c3340" roughness={0.6} metalness={0.38} />
         </mesh>
 
-        {/* Crisp Illuminated Front Ad Screen (cleanly proud of cabinet — zero z-fighting!) */}
+        {/* Crisp Illuminated FRONT Ad Screen */}
         <mesh position={[0, 0, 0.27]}>
           <planeGeometry args={[8.12, 3.98]} />
           <meshStandardMaterial
@@ -996,45 +1346,52 @@ const HighwayBillboard: React.FC<{
           />
         </mesh>
 
-        {/* Rear structural steel ribs */}
-        {[-2.8, 0, 2.8].map((rx, idx) => (
-          <mesh key={idx} position={[rx, 0, -0.3]} castShadow>
-            <boxGeometry args={[0.22, 4.1, 0.2]} />
-            <meshStandardMaterial color="#3b4352" roughness={0.6} metalness={0.45} />
-          </mesh>
-        ))}
-
-        {/* Front steel maintenance catwalk deck + handrail */}
-        <mesh position={[0, -2.32, 0.64]} castShadow>
-          <boxGeometry args={[8.4, 0.09, 0.72]} />
-          <meshStandardMaterial color="#4c5666" roughness={0.65} metalness={0.4} />
+        {/* Crisp Illuminated BACK Ad Screen (full 360° readability front & back!) */}
+        <mesh position={[0, 0, -0.27]} rotation={[0, Math.PI, 0]}>
+          <planeGeometry args={[8.12, 3.98]} />
+          <meshStandardMaterial
+            map={adTexture}
+            emissiveMap={adTexture}
+            emissive="#ffffff"
+            emissiveIntensity={screenEmissive}
+            roughness={0.32}
+            metalness={0.05}
+          />
         </mesh>
-        <mesh position={[0, -1.78, 0.96]}>
-          <boxGeometry args={[8.4, 0.07, 0.07]} />
-          <meshStandardMaterial color="#677385" roughness={0.55} metalness={0.45} />
-        </mesh>
-        {[-3.9, -1.95, 0, 1.95, 3.9].map((px, idx) => (
-          <mesh key={idx} position={[px, -2.04, 0.96]}>
-            <boxGeometry args={[0.07, 0.56, 0.07]} />
-            <meshStandardMaterial color="#677385" roughness={0.55} metalness={0.45} />
-          </mesh>
-        ))}
 
-        {/* 3 Overhanging Highway Spotlight Arms + Glowing Floodlight Heads */}
-        {[-2.7, 0, 2.7].map((lx, idx) => (
-          <group key={idx} position={[lx, 2.28, 0.52]}>
-            <mesh position={[0, 0.06, 0]} rotation={[0.2, 0, 0]}>
-              <boxGeometry args={[0.1, 0.09, 1.25]} />
-              <meshStandardMaterial color="#37404e" roughness={0.55} metalness={0.5} />
+        {/* Twin Front & Back Maintenance Catwalks + Overhanging Highway Spotlights */}
+        {([1, -1] as const).map((side) => (
+          <group key={side} rotation={[0, side === 1 ? 0 : Math.PI, 0]}>
+            <mesh position={[0, -2.32, 0.64]} castShadow>
+              <boxGeometry args={[8.4, 0.09, 0.72]} />
+              <meshStandardMaterial color="#4c5666" roughness={0.65} metalness={0.4} />
             </mesh>
-            <mesh position={[0, -0.05, 0.58]} rotation={[0.45, 0, 0]}>
-              <boxGeometry args={[0.56, 0.14, 0.34]} />
-              <meshStandardMaterial
-                color="#fff8e0"
-                emissive="#ffdf94"
-                emissiveIntensity={0.4 + lampGlow * 2.2}
-              />
+            <mesh position={[0, -1.78, 0.96]}>
+              <boxGeometry args={[8.4, 0.07, 0.07]} />
+              <meshStandardMaterial color="#677385" roughness={0.55} metalness={0.45} />
             </mesh>
+            {[-3.9, -1.95, 0, 1.95, 3.9].map((px, idx) => (
+              <mesh key={idx} position={[px, -2.04, 0.96]}>
+                <boxGeometry args={[0.07, 0.56, 0.07]} />
+                <meshStandardMaterial color="#677385" roughness={0.55} metalness={0.45} />
+              </mesh>
+            ))}
+            {[-2.7, 0, 2.7].map((lx, idx) => (
+              <group key={idx} position={[lx, 2.28, 0.52]}>
+                <mesh position={[0, 0.06, 0]} rotation={[0.2, 0, 0]}>
+                  <boxGeometry args={[0.1, 0.09, 1.25]} />
+                  <meshStandardMaterial color="#37404e" roughness={0.55} metalness={0.5} />
+                </mesh>
+                <mesh position={[0, -0.05, 0.58]} rotation={[0.45, 0, 0]}>
+                  <boxGeometry args={[0.56, 0.14, 0.34]} />
+                  <meshStandardMaterial
+                    color="#fff8e0"
+                    emissive="#ffdf94"
+                    emissiveIntensity={0.4 + lampGlow * 2.2}
+                  />
+                </mesh>
+              </group>
+            ))}
           </group>
         ))}
 
@@ -1048,23 +1405,141 @@ const HighwayBillboard: React.FC<{
   );
 };
 
-// Tethered Giant Sky Festival Air Balloon with double-sided illuminated vertical ad banner!
+// Sleek Tall Vertical Double-Sided HD LED Ad Tower (4.8m x 11.4m illuminated totem!)
+const VerticalAdTower: React.FC<{ spec: VerticalAdTowerSpec; lampGlow: number }> = ({
+  spec,
+  lampGlow,
+}) => {
+  const { gl } = useThree();
+  const tex = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 1536;
+    const t = new THREE.CanvasTexture(canvas);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = Math.min(16, gl.capabilities.getMaxAnisotropy());
+    t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.magFilter = THREE.LinearFilter;
+    return t;
+  }, [gl]);
+
+  useEffect(() => {
+    const canvas = tex.image as HTMLCanvasElement;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const grad = ctx.createLinearGradient(0, 0, 1024, 1536);
+    grad.addColorStop(0, '#102447');
+    grad.addColorStop(1, '#264f8a');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 1024, 1536);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 68px "Outfit", "IBM Plex Sans KR", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(spec.headline, 512, 760);
+    tex.needsUpdate = true;
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, 1024, 1536);
+      tex.needsUpdate = true;
+    };
+    img.src = spec.imageUrl;
+  }, [tex, spec]);
+
+  useEffect(() => () => tex.dispose(), [tex]);
+
+  const adClickPayload = useMemo(
+    () => ({
+      id: spec.id,
+      source: 'billboard' as const,
+      kind: 'ad' as const,
+      badge: spec.badge,
+      headline: spec.headline,
+      subline: spec.subline,
+      imageUrl: spec.imageUrl,
+      accent: spec.accent,
+    }),
+    [spec]
+  );
+
+  const glow = 0.34 + lampGlow * 0.68;
+
+  return (
+    <group
+      position={[spec.x, 0, spec.z]}
+      rotation={[0, spec.rotY, 0]}
+      userData={{ adClick: adClickPayload }}
+    >
+      {/* Concrete & snow architectural base */}
+      <mesh position={[0, 0.55, 0]} castShadow receiveShadow>
+        <boxGeometry args={[5.6, 1.1, 1.7]} />
+        <meshStandardMaterial color="#8d99a8" roughness={0.88} />
+      </mesh>
+      <mesh position={[0, 1.15, 0]}>
+        <boxGeometry args={[5.72, 0.14, 1.8]} />
+        <meshStandardMaterial color="#f8fcff" roughness={0.84} />
+      </mesh>
+      {/* Sleek Tall Vertical Cabinet (5.2m x 12.2m) */}
+      <group position={[0, 7.3, 0]}>
+        <mesh castShadow receiveShadow>
+          <boxGeometry args={[5.2, 12.2, 0.72]} />
+          <meshStandardMaterial color="#252f40" roughness={0.5} metalness={0.42} />
+        </mesh>
+        {/* Front HD Vertical Screen */}
+        <mesh position={[0, 0, 0.39]}>
+          <planeGeometry args={[4.76, 11.4]} />
+          <meshStandardMaterial
+            map={tex}
+            emissiveMap={tex}
+            emissive="#ffffff"
+            emissiveIntensity={glow}
+            roughness={0.28}
+          />
+        </mesh>
+        {/* Back HD Vertical Screen (360° Double-Sided!) */}
+        <mesh position={[0, 0, -0.39]} rotation={[0, Math.PI, 0]}>
+          <planeGeometry args={[4.76, 11.4]} />
+          <meshStandardMaterial
+            map={tex}
+            emissiveMap={tex}
+            emissive="#ffffff"
+            emissiveIntensity={glow}
+            roughness={0.28}
+          />
+        </mesh>
+        {/* Top glowing accent crown + snow cap */}
+        <mesh position={[0, 6.26, 0]}>
+          <boxGeometry args={[5.35, 0.24, 0.82]} />
+          <meshStandardMaterial color="#ffffff" roughness={0.84} />
+        </mesh>
+      </group>
+    </group>
+  );
+};
+
+// Free-Floating Giant Sky Festival Air Balloon with HD double-sided illuminated vertical ad banner!
 const TetheredSkyAdBalloon: React.FC<{ spec: SkyAdBalloonSpec; lampGlow: number }> = ({
   spec,
   lampGlow,
 }) => {
+  const { gl } = useThree();
   const floatRef = useRef<THREE.Group>(null);
   const phase = useMemo(() => (spec.x * 0.17 + spec.z * 0.23) % (Math.PI * 2), [spec.x, spec.z]);
 
   const bannerTex = useMemo(() => {
     const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 768;
+    canvas.width = 1024;
+    canvas.height = 1536;
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
+    tex.anisotropy = Math.min(16, gl.capabilities.getMaxAnisotropy());
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
     return tex;
-  }, []);
+  }, [gl]);
 
   const balloonTex = useMemo(() => {
     const canvas = document.createElement('canvas');
@@ -1091,14 +1566,22 @@ const TetheredSkyAdBalloon: React.FC<{ spec: SkyAdBalloonSpec; lampGlow: number 
     const canvas = bannerTex.image as HTMLCanvasElement;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    ctx.save();
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
     renderBalloonBannerCanvas(ctx, spec);
+    ctx.restore();
     bannerTex.needsUpdate = true;
 
     if (spec.imageUrl) {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
-        ctx.drawImage(img, 0, 0, 512, 768);
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, 1024, 1536);
+        ctx.restore();
         bannerTex.needsUpdate = true;
       };
       img.src = spec.imageUrl;
@@ -1120,14 +1603,27 @@ const TetheredSkyAdBalloon: React.FC<{ spec: SkyAdBalloonSpec; lampGlow: number 
     floatRef.current.rotation.z = Math.sin(t * 0.55 + phase) * 0.045;
   });
 
-  const bannerH = 9.2;
-  const bannerW = 6.1;
+  const bannerH = 13.6;
+  const bannerW = 6.2;
   const emissiveStrength = 0.28 + lampGlow * 0.65;
+  const adClickPayload = useMemo(
+    () => ({
+      id: spec.id,
+      source: 'balloon' as const,
+      kind: 'ad' as const,
+      badge: spec.badge,
+      headline: spec.headline,
+      subline: spec.subline,
+      imageUrl: spec.imageUrl || '/snowtown/og-snowtown.png',
+      accent: spec.accentColor,
+    }),
+    [spec]
+  );
 
   return (
     <group position={[spec.x, 0, spec.z]}>
       {/* Free-Floating Sky Festival Air Balloon + Hanging Vertical Ad Banner (no ground cable!) */}
-      <group ref={floatRef} position={[0, spec.altitude, 0]}>
+      <group ref={floatRef} position={[0, spec.altitude, 0]} userData={{ adClick: adClickPayload }}>
         {/* Giant striped hot-air/festival balloon envelope */}
         <mesh scale={[1, 1.12, 1]}>
           <sphereGeometry args={[spec.radius, 22, 16]} />
@@ -1192,37 +1688,48 @@ const TetheredSkyAdBalloon: React.FC<{ spec: SkyAdBalloonSpec; lampGlow: number 
   );
 };
 
-// Slow-Cruising Giant Festival Sky Blimp with twin glowing LED side advertising panels!
+// Slow-Cruising Giant Festival Sky Blimp with ENLARGED HD twin glowing LED side advertising panels!
 const CruisingSkyAdBlimp: React.FC<{ spec: SkyAdBlimpSpec; lampGlow: number }> = ({
   spec,
   lampGlow,
 }) => {
+  const { gl } = useThree();
   const blimpRef = useRef<THREE.Group>(null);
   const propLRef = useRef<THREE.Mesh>(null);
   const propRRef = useRef<THREE.Mesh>(null);
 
   const sideTex = useMemo(() => {
     const canvas = document.createElement('canvas');
-    canvas.width = 1024;
-    canvas.height = 256;
+    canvas.width = 2048;
+    canvas.height = 512;
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
+    tex.anisotropy = Math.min(16, gl.capabilities.getMaxAnisotropy());
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
     return tex;
-  }, []);
+  }, [gl]);
 
   useEffect(() => {
     const canvas = sideTex.image as HTMLCanvasElement;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    ctx.save();
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
     renderSkyBlimpBannerCanvas(ctx, spec);
+    ctx.restore();
     sideTex.needsUpdate = true;
 
     if (spec.imageUrl) {
       const img = new Image();
       img.crossOrigin = 'anonymous';
       img.onload = () => {
-        ctx.drawImage(img, 0, 0, 1024, 256);
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, 2048, 512);
+        ctx.restore();
         sideTex.needsUpdate = true;
       };
       img.src = spec.imageUrl;
@@ -1250,9 +1757,22 @@ const CruisingSkyAdBlimp: React.FC<{ spec: SkyAdBlimpSpec; lampGlow: number }> =
   });
 
   const screenGlow = 0.4 + lampGlow * 0.7;
+  const adClickPayload = useMemo(
+    () => ({
+      id: 'sky-blimp',
+      source: 'blimp' as const,
+      kind: 'ad' as const,
+      badge: 'SKY BLIMP',
+      headline: spec.headline,
+      subline: spec.subline,
+      imageUrl: spec.imageUrl || '/snowtown/og-snowtown.png',
+      accent: spec.accent,
+    }),
+    [spec]
+  );
 
   return (
-    <group ref={blimpRef} position={[spec.orbitRadius, spec.altitude, 0]}>
+    <group ref={blimpRef} position={[spec.orbitRadius, spec.altitude, 0]} userData={{ adClick: adClickPayload }}>
       {/* Sleek airship hull aligned along +Z */}
       <mesh scale={[1.0, 1.0, 2.35]}>
         <sphereGeometry args={[4.4, 24, 18]} />
@@ -1305,25 +1825,25 @@ const CruisingSkyAdBlimp: React.FC<{ spec: SkyAdBlimpSpec; lampGlow: number }> =
         <meshStandardMaterial color="#ffd866" />
       </mesh>
 
-      {/* Twin Giant Illuminated Side LED Ad Screens (Left & Right flanks) */}
-      <mesh position={[4.55, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
-        <planeGeometry args={[12.8, 3.2]} />
+      {/* Enlarged Twin Giant HD Illuminated Side LED Ad Screens (Left & Right flanks) */}
+      <mesh position={[4.62, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <planeGeometry args={[15.8, 4.4]} />
         <meshStandardMaterial
           map={sideTex}
           emissiveMap={sideTex}
           emissive="#ffffff"
           emissiveIntensity={screenGlow}
-          roughness={0.28}
+          roughness={0.26}
         />
       </mesh>
-      <mesh position={[-4.55, 0, 0]} rotation={[0, -Math.PI / 2, 0]}>
-        <planeGeometry args={[12.8, 3.2]} />
+      <mesh position={[-4.62, 0, 0]} rotation={[0, -Math.PI / 2, 0]}>
+        <planeGeometry args={[15.8, 4.4]} />
         <meshStandardMaterial
           map={sideTex}
           emissiveMap={sideTex}
           emissive="#ffffff"
           emissiveIntensity={screenGlow}
-          roughness={0.28}
+          roughness={0.26}
         />
       </mesh>
     </group>
@@ -1358,7 +1878,7 @@ const GiantFestivalTree: React.FC<{ lampGlow: number }> = ({ lampGlow }) => {
   });
 
   return (
-    <group position={[FESTIVAL_TREE_POS.x, 0, FESTIVAL_TREE_POS.z]}>
+    <group position={[FESTIVAL_TREE_POS.x, 0, FESTIVAL_TREE_POS.z]} scale={1.32}>
       {/* Snow ring & stone planter base */}
       <mesh position={[0, 0.32, 0]} castShadow receiveShadow>
         <cylinderGeometry args={[1.65, 1.85, 0.64, 16]} />
@@ -1424,10 +1944,10 @@ const GiantFestivalTree: React.FC<{ lampGlow: number }> = ({ lampGlow }) => {
 const CampfireGarlandLights: React.FC<{ lampGlow: number }> = ({ lampGlow }) => {
   const bulbs = useMemo(() => {
     const corners: Array<[number, number]> = [
-      [-4.8, 4.8],
-      [4.8, 4.8],
-      [4.8, -4.8],
-      [-4.8, -4.8],
+      [-7.8, 7.8],
+      [7.8, 7.8],
+      [7.8, -7.8],
+      [-7.8, -7.8],
     ];
     const pts: Array<{ x: number; y: number; z: number; color: string }> = [];
     const palette = ['#ffe28a', '#ff9aa2', '#9be7ff', '#a8f0c6'];
@@ -1504,7 +2024,7 @@ const DistantMountains: React.FC<{ hillColor: string; peakColor: string }> = ({
 };
 
 export const WinterWorld: React.FC<WinterWorldProps> = () => {
-  const { snowmen } = useGame();
+  const { snowmen, globalStats, birthdays, featuredBirthdayId, joined } = useGame();
   const textures = useMemo(() => getProceduralTextures(), []);
   const [solar, setSolar] = useState<SolarKeyframe>(() => evaluateRealWorldSolarState());
 
@@ -1591,13 +2111,13 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
         </mesh>
       ))}
 
-      {/* Animal Crossing Cobblestone Central Town Plaza */}
+      {/* Spacious Cobblestone Central Town Plaza (r = 10.5m — clean, uncluttered gathering plaza!) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.018, 0]} receiveShadow>
-        <circleGeometry args={[5.2, 40]} />
+        <circleGeometry args={[PLAZA_RADIUS, 56]} />
         <meshStandardMaterial map={textures.plazaAlbedo} roughness={0.9} />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]} receiveShadow>
-        <ringGeometry args={[5.1, 5.65, 40]} />
+        <ringGeometry args={[PLAZA_RADIUS - 0.15, PLAZA_RADIUS + 0.55, 56]} />
         <meshStandardMaterial color="#d8cec0" roughness={0.94} />
       </mesh>
 
@@ -1630,9 +2150,23 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
         </group>
       ))}
 
-      {/* 1 Live Snowman TOP 5 LED Scoreboard + 3 Giant Dynamic Activity Billboards */}
+      {/* Double-Sided Giant HD LED Scoreboards, 6s Birthday Board & Activity Billboards */}
       {HIGHWAY_BILLBOARDS.map((bb) => (
-        <HighwayBillboard key={bb.id} spec={bb} lampGlow={solar.lampGlow} snowmen={snowmen} />
+        <HighwayBillboard
+          key={bb.id}
+          spec={bb}
+          lampGlow={solar.lampGlow}
+          snowmen={snowmen}
+          globalStats={globalStats}
+          birthdays={birthdays}
+          featuredBirthdayId={featuredBirthdayId}
+          joined={joined}
+        />
+      ))}
+
+      {/* 2 Tall Vertical Double-Sided HD LED Ad Towers */}
+      {VERTICAL_AD_TOWERS.map((vt) => (
+        <VerticalAdTower key={vt.id} spec={vt} lampGlow={solar.lampGlow} />
       ))}
 
       {/* 4 Giant Tethered Sky Festival Air Balloons + 1 Cruising Sky Ad Blimp! */}
@@ -1641,12 +2175,9 @@ export const WinterWorld: React.FC<WinterWorldProps> = () => {
       ))}
       <CruisingSkyAdBlimp spec={SKY_AD_BLIMP} lampGlow={solar.lampGlow} />
 
-      {/* Giant Sparkling Winter Festival Christmas Tree + Campfire Plaza Garlands */}
+      {/* Grand Centerpiece Sparkling Winter Festival Christmas Tree + Plaza Garlands (campfire removed!) */}
       <GiantFestivalTree lampGlow={solar.lampGlow} />
       <CampfireGarlandLights lampGlow={solar.lampGlow} />
-
-      {/* Central Campfire Plaza */}
-      <CozyCampfire lampGlow={solar.lampGlow} />
 
       {/* Split-Rail Wooden Fences */}
       {FENCES.map((f, idx) => (

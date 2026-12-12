@@ -163,6 +163,7 @@ export interface BlockPlacementState {
 }
 
 export type ContextActionType =
+  | 'none'
   | 'make_snowball'
   | 'merge_snowman'
   | 'carve_block'
@@ -206,8 +207,26 @@ export interface QueueState {
   max: number;
 }
 
+export interface GlobalStats {
+  totalVisits: number;
+  totalPlaySeconds: number;
+  updatedAt: number;
+}
+
+export interface BirthdayMessage {
+  id: string;
+  recipient: string;
+  sender: string;
+  message: string;
+  bgPreset: 'cake' | 'snowman' | 'fireworks' | 'gift' | string;
+  drawingDataUrl?: string;
+  isCustom?: boolean;
+  createdAt: number;
+}
+
 export interface RoomSnapshot {
   roomCode: string;
+  roomLabel?: string;
   inviteToken: string;
   hostName: string;
   networkMode: 'server' | 'local';
@@ -215,6 +234,8 @@ export interface RoomSnapshot {
   onlineServerPlayers: number;
   maxServerPlayers: number;
   timeOfDay: TimeOfDay;
+  globalStats?: GlobalStats;
+  birthdays?: BirthdayMessage[];
   players: Record<string, PlayerState>;
   snowballs: SnowballState[];
   snowmen: SnowmanState[];

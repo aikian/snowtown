@@ -1,0 +1,252 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  Clock,
+  ExternalLink,
+  Megaphone,
+  Play,
+  Snowflake,
+  Sparkles,
+  Users,
+} from 'lucide-react';
+import { getApiBase, useGame } from '../../store/useGameStore';
+import { GlobalStats } from '../../types/game';
+import { formatKoreanPlayTime, formatKoreanVisits } from '../../utils/formatStats';
+import { sound } from '../../utils/sound';
+
+const FEATURE_CARDS = [
+  {
+    badge: 'GIANT SNOWMAN',
+    title: '협동 초대형 눈사람 & TOP 5',
+    desc: '눈덩이를 오래 굴릴수록 점점 거대해져요. 친구와 힘을 합쳐 초대형 눈사람을 완성하고 전광판 1위에 이름을 올려보세요.',
+    img: '/snowtown/ads/balloon-snowman.jpg',
+  },
+  {
+    badge: 'IGLOO BUILDER',
+    title: '자유 각도 협동 이글루 건축',
+    desc: '큰 눈덩이를 블록으로 조각해 1층 벽부터 2층 엇갈려 쌓기, 아치형 입구, 돔 지붕까지 자유롭게 짓고 지붕 위로 점프해 올라갈 수 있어요.',
+    img: '/snowtown/ads/ad-igloo.jpg',
+  },
+  {
+    badge: 'SNOWBALL FIGHT',
+    title: '짜릿한 눈싸움 & 얼음 호수',
+    desc: '작은 눈덩이를 주워 친구와 상주 주민들에게 던져보세요! 동쪽 대형 얼음 호수에서는 씽씽 스케이팅도 즐길 수 있어요.',
+    img: '/snowtown/ads/ad-fight.jpg',
+  },
+  {
+    badge: 'SNOW SKETCH',
+    title: '눈밭 대형 손가락 그림판',
+    desc: '6가지 파스텔 컬러와 3가지 굵기로 순백의 눈밭 위에 하트, 닉네임, 협동 작품을 실시간으로 그려 남길 수 있어요.',
+    img: '/snowtown/ads/ad-draw.jpg',
+  },
+];
+
+export const AboutPage: React.FC = () => {
+  const { aboutOpen, closeAboutPage, joined, globalStats } = useGame();
+  const [fetchedStats, setFetchedStats] = useState<GlobalStats | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!aboutOpen) return;
+    let alive = true;
+    const loadStats = async () => {
+      try {
+        const res = await fetch(`${getApiBase()}/api/stats`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (alive && data?.ok) {
+          setFetchedStats({
+            totalVisits: Number(data.totalVisits) || 0,
+            totalPlaySeconds: Number(data.totalPlaySeconds) || 0,
+            updatedAt: Number(data.updatedAt) || Date.now(),
+          });
+        }
+      } catch {
+        // Fallback smoothly to in-memory store stats
+      }
+    };
+    loadStats();
+    const poll = window.setInterval(loadStats, 15000);
+    const tick = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => {
+      alive = false;
+      window.clearInterval(poll);
+      window.clearInterval(tick);
+    };
+  }, [aboutOpen]);
+
+  if (!aboutOpen) return null;
+
+  const baseStats =
+    fetchedStats && fetchedStats.updatedAt >= globalStats.updatedAt ? fetchedStats : globalStats;
+  const elapsedExtra = Math.max(0, Math.min(3600, Math.floor((nowMs - (baseStats.updatedAt || nowMs)) / 1000)));
+  const displayVisits = Math.max(baseStats.totalVisits, joined ? 1 : 0);
+  const displayPlaySec = baseStats.totalPlaySeconds + (joined ? elapsedExtra : 0);
+
+  return (
+    <div className="snow-about-root">
+      {/* Sticky Top Header */}
+      <header className="snow-about-nav">
+        <div className="snow-about-brand">
+          <Snowflake size={18} color="#7ce8ff" />
+          <span>스노우타운</span>
+        </div>
+        <button
+          type="button"
+          className="snow-about-back-btn"
+          onClick={() => {
+            sound.playUiTick(660);
+            closeAboutPage();
+          }}
+        >
+          {joined ? (
+            <>
+              <ArrowLeft size={15} />
+              <span>마을로 돌아가기</span>
+            </>
+          ) : (
+            <>
+              <Play size={14} fill="currentColor" />
+              <span>지금 바로 입장</span>
+            </>
+          )}
+        </button>
+      </header>
+
+      <main className="snow-about-container">
+        {/* Hero Card */}
+        <section className="snow-about-hero">
+          <div className="snow-about-hero-media">
+            <img src="/snowtown/og-snowtown.png" alt="스노우타운 3D 겨울 놀이터" />
+            <div className="snow-about-hero-overlay" />
+            <div className="snow-about-hero-text">
+              <span className="snow-about-eyebrow">3D REAL-TIME WINTER PLAYGROUND</span>
+              <h1>스노우타운 (SnowTown)</h1>
+              <p>
+                앱 설치 없이 링크 하나로 친구와 바로 만나는 실시간 3D 겨울 협동 놀이터.
+                눈을 굴려 초대형 눈사람을 빚고, 이글루를 짓고, 눈싸움과 눈밭 그림까지 함께 즐겨보세요.
+              </p>
+              <div className="snow-about-hero-actions">
+                <button
+                  type="button"
+                  className="snow-about-primary-btn"
+                  onClick={() => {
+                    sound.playUiTick(760);
+                    closeAboutPage();
+                  }}
+                >
+                  <Play size={16} fill="currentColor" />
+                  <span>{joined ? '눈밭으로 돌아가기' : '무료로 바로 입장하기'}</span>
+                </button>
+                <a
+                  href="https://contact.uxostd.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="snow-about-secondary-btn"
+                >
+                  <Megaphone size={15} />
+                  <span>협업 · 광고 문의</span>
+                  <ExternalLink size={13} />
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Live Cumulative Visitors & Playtime Section */}
+        <section className="snow-about-stats-section" aria-label="실시간 누적 기록">
+          <div className="snow-about-section-head">
+            <span className="snow-about-live-pill">
+              <span className="dot" /> LIVE 실시간 기록
+            </span>
+            <h2>스노우타운과 함께한 시간</h2>
+          </div>
+          <div className="snow-about-stats-grid">
+            <div className="snow-about-stat-card">
+              <div className="snow-about-stat-icon blue">
+                <Users size={20} />
+              </div>
+              <div className="snow-about-stat-meta">
+                <span className="label">누적 방문자 수</span>
+                <strong className="value">{formatKoreanVisits(displayVisits)}</strong>
+                <span className="sub">전광판과 실시간으로 연동돼요</span>
+              </div>
+            </div>
+            <div className="snow-about-stat-card">
+              <div className="snow-about-stat-icon mint">
+                <Clock size={20} />
+              </div>
+              <div className="snow-about-stat-meta">
+                <span className="label">누적 플레이 시간</span>
+                <strong className="value mint">{formatKoreanPlayTime(displayPlaySec)}</strong>
+                <span className="sub">지금 이 순간에도 계속 쌓이고 있어요</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 4 Core Play Highlights */}
+        <section className="snow-about-features">
+          <div className="snow-about-section-head">
+            <span className="snow-about-tag">HOW TO PLAY</span>
+            <h2>230m 초대형 설원에서 즐기는 4가지 겨울 놀이</h2>
+          </div>
+          <div className="snow-about-feature-grid">
+            {FEATURE_CARDS.map((card) => (
+              <article key={card.badge} className="snow-about-feature-card">
+                <div className="snow-about-feature-img-wrap">
+                  <img src={card.img} alt={card.title} loading="lazy" />
+                  <span className="snow-about-feature-badge">{card.badge}</span>
+                </div>
+                <div className="snow-about-feature-body">
+                  <h3>{card.title}</h3>
+                  <p>{card.desc}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        {/* Collaboration & In-World Advertising Inquiry Section (contact.uxostd.com) */}
+        <section className="snow-about-collab" id="collab">
+          <div className="snow-about-collab-badge">
+            <Sparkles size={14} />
+            <span>BRAND PARTNERSHIP &amp; IN-WORLD ADS</span>
+          </div>
+          <h2>스노우타운 협업 · 전광판 광고 문의</h2>
+          <p className="snow-about-collab-desc">
+            스노우타운의 <strong>양면 대형 LED 전광판</strong>, <strong>하늘 공중 애드벌룬</strong>,{' '}
+            <strong>상공 순항 비행선</strong> 및 브랜드 전용 겨울 이벤트 월드 제작 협업을 기다립니다.
+            클릭 시 원하는 브랜드 페이지나 이벤트 링크로 바로 연결할 수 있어요.
+          </p>
+          <div className="snow-about-collab-chips">
+            <span>📺 양면 대형 LED 전광판</span>
+            <span>🎈 상공 공중 애드벌룬</span>
+            <span>✈️ 순항 비행선 배너</span>
+            <span>❄️ 브랜드 콜라보 이벤트</span>
+          </div>
+          <div className="snow-about-collab-cta-row">
+            <a
+              href="https://contact.uxostd.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="snow-about-collab-btn"
+            >
+              <Megaphone size={17} />
+              <span>contact.uxostd.com 협업 문의하기</span>
+              <ExternalLink size={15} />
+            </a>
+            <span className="snow-about-collab-url">https://contact.uxostd.com</span>
+          </div>
+        </section>
+
+        <footer className="snow-about-footer">
+          <span>❄️ 스노우타운 (SnowTown) · UXO Studio</span>
+          <a href="https://contact.uxostd.com" target="_blank" rel="noopener noreferrer">
+            contact.uxostd.com
+          </a>
+        </footer>
+      </main>
+    </div>
+  );
+};
